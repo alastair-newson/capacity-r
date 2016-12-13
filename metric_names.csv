@@ -1,0 +1,49 @@
+title,preffix,units,scale
+Average Active Sessions,aas,Sessions /sec,1
+Active Parallel Sessions,aps,Sessions /sec,1
+Active Serial Sessions,ass,Sessions /sec,1
+Logons,logons,Logons /sec,1
+Current OS Load,osload,OS Processes,1
+Executions,exe,SQL Executes /sec,1
+metric_names,hparse,SQL Parses /sec,1
+Total Parses,tot_parse,SQL Parses /sec,1
+Soft Parse Ratio,sparse_ratio,Ratio ,1
+SQL Service Response Time,sqldev,Sec /SQL call,100
+User Calls,calls,SQL Calls /sec ,1
+User Commits,txn,Commits /sec,1
+User CPU Usage,cpu,Secs /sec,100
+Background Time,bgtime,Secs /sec,100
+Background CPU Usage/sec,bgcpu,Secs /sec,100
+Database Time,dbtime,Secs /sec ,100
+Database CPU Time Ratio,time_ratio,% CPU/DB Time,1
+Database Wait Time Ratio,wait_ratio,% Wait/DB Time,1
+Host CPU Util (%),host_cpuutil,% Busy/(Idle+Busy),1
+Host CPU Usage,host_cpu,Sec /Sec ,100
+Buffer Cache Hit Ratio,bhr,% (LogRead - PhyRead)/LogRead,1
+Average Synchronous Single-Block Read Latency,blk_ms,mSec,1
+DB Block Changes,blkw,Blocks /sec,1
+Consistent Read Gets,blkc,Blocks /sec,1
+Logical Reads,blkr,Blocks /sec,1
+DB Block Gets,blkg,Block Gets/sec   ,1
+Physical Block Reads,phyr_blks,Reads /Sec,1
+Physical Block Writes,phyw_blks,Writes /sec,1
+Physical Reads Direct,phyrd_blks,Blocks /sec,1
+Physical Writes Direct,phywd_blks,Blocks /sec,1
+Long Table Scans,ltss,Scans /sec,1
+Full Index Scans,fiss,Scans /sec ,1
+I/O Requests,iops,Requests /sec ,1
+I/O Megabytes,io_mb,MB /Sec,1
+Total Physical Read Throughput,phyr_bytes,MB /Sec,1048576
+Total Physical Write Throughput,phyw_bytes,MB /Sec,1048576
+Total Read IOPS,phyr_iops,Requests /sec,1
+Total Write IOPS,phyw_iops,Requests /sec,1
+Redo Generated,redo_bytes,MB /Sec,1048576
+Redo Writes,redo_iops,Writes /sec,1
+Cell Physical IO Interconnect Bytes,cell_io_bytes,GB /Sec,1073741824
+Total PGA Allocated,pga_bytes,MB,1048576
+Memory Sorts Ratio,sort_ratio,% MemSort/(MemSort + DiskSort),1
+Disk Sorts,sort_disk,Sorts /sec,1
+Client SQLNet Traffic Volume,sqlnet,MB /Sec,1048576
+PX operations not downgradeds,pxops,PX Operations /sec,1
+PQ Slave Sessions,pqslaves,Sessions,1
+PQ QC Sessions,pqqc,Sessions ,1
