@@ -8,12 +8,12 @@
 #
 
 #
-# 'dd mm yy hh24:mi:ss' '%d %b %Y %H:%M:%S'
-# 'yymmdd hh24:mi:ss'   '%Y%m%d %H%M%S'
-#
+# 'dd mm yy hh24:mi:ss'   '%d %b %Y %:%M:%S'
+# 'yymmdd hh24:mi:ss'     '%Y%m%d %H%M%S'
+# 'yyyy-mm-dd hh24:mi:ss' '
 
 awr.datetime<-function(x) {
-  datemasks<-c( '%d %b %Y %H:%M:%S' , '%Y%m%d %H%M%S', '%Y%m%d %H:%M:%S', '%y/%m/%d %H:%M')
+  datemasks<-c( '%d %b %Y %H:%M:%S' , '%Y%m%d %H%M%S', '%Y%m%d %H:%M:%S', '%y/%m/%d %H:%M', '%Y-%m-%d %H:%M:%S', '%Y-%m-%d')
   for (fmt in datemasks) {
     if (!is.na( as.POSIXct(strptime(x[1], fmt))  )) {
       return (as.POSIXct(strptime(x,fmt, tz="UTC")))     # use UTC as a common base in all conversions
@@ -25,7 +25,7 @@ awr.datetime<-function(x) {
 
 #
 # Round dates
-#
+#st
 
 # round as seconds and add back to date basline to get back to POSIXct
 # Default to 60 mins (1 hour)
@@ -312,12 +312,12 @@ cumulator.df<-function(startdate,period=14,inc.mins=60) {
 #                         , by=list(ct=date.round.hr(metrics[metrics$inst==instno,c("ct")])), FUN=mean, na.rm=TRUE))
 #}
 
-agg.metric<-function(measure,metrics=NULL,instno=NULL) {  
+agg.metric<-function(measure,metrics=NULL,instno=NULL,inc.mins=60) {  
   if (is.null(metrics)) { metrics<-get("metrics",envir=.GlobalEnv) }    # backward compatibility using global 'metrics'
   if (is.null(instno))  { instno<-get("instno",envir=.GlobalEnv) }      # backward compatibility using global 'instno'
   
       return (aggregate(     x=list(cpu= metrics[metrics$inst==instno,c(measure)] )
-                         , by=list(ct=date.round.hr(metrics[metrics$inst==instno,c("ct")])), FUN=mean, na.rm=TRUE))
+                         , by=list(ct=date.round(metrics[metrics$inst==instno,c("ct")],m=inc.mins)), FUN=mean, na.rm=TRUE))
 }
 
 #
@@ -388,8 +388,8 @@ agg.metric.sd<-function(measure,ci=1) {
 # Parameter for passing metric input (functional paradigm)
 # Possible non-hourly period
 
-
 agg.os<-function(measure,metrics=NULL,instno=NULL) {
+  # TODO CHECK - should this read os<-get() instead of metrics<-get()
   if (is.null(os))      { metrics<-get("os"    ,envir=.GlobalEnv) }      # backward compatibility using global 'metrics'
   if (is.null(instno))  { instno <-get("instno",envir=.GlobalEnv) }      # backward compatibility using global 'instno'
   
@@ -416,11 +416,54 @@ agg.os<-function(measure,metrics=NULL,instno=NULL) {
 # Possible non-hourly period
 
 
-agg.sga<-function(measure) {
+agg.sga<-function(measure,metrics=NULL,instno=NULL,inc.mins=60) {
+  if (is.null(metrics)) { metrics<-get("metrics",envir=.GlobalEnv) }    # backward compatibility using global 'metrics'
+  if (is.null(instno))  { instno<-get("instno",envir=.GlobalEnv) }      # backward compatibility using global 'instno'
+  
   return (aggregate(    x=list( ram=sga[sga$inst==instno,c(measure)] )
-                        , by=list( ct=date.round.hr(sga[sga$inst==instno,c("ct")])), FUN=mean, na.rm=TRUE))
+                        , by=list( ct=date.round(sga[sga$inst==instno,c("ct")],m=inc.mins)), FUN=mean, na.rm=TRUE))
 }
 
+
+#
+# Round waits into hourly values using mean
+#
+
+#
+# Parameters: measure   name of the measure col in data.frame
+#
+
+# depedencies: function date.round.hr()
+#              column CT (chart time) has been created on the waits dataset
+#              instance number in variable <instno>
+#              default for waits ip data.frame is GlobaEnv.waits
+#
+# input : measure for aggregation - one of the v$waitstat metrics collected, using local short name
+#
+# output: data frame ct,cpu  (for consumption by agg total)
+
+
+# TO DO
+# - Change output name, cpu is from when only the cpu was aggregated
+# - Possible non-hourly period
+# - Refactor parameter names these are inconsistent with metric.plot
+#
+
+#
+# Original Preverse code
+#
+#agg.metric<-function(measure) {  
+#  return (aggregate(     x=list(cpu= metrics[metrics$inst==instno,c(measure)] )
+#                         , by=list(ct=date.round.hr(metrics[metrics$inst==instno,c("ct")])), FUN=mean, na.rm=TRUE))
+#}
+
+agg.waits<-function(measure,waits=NULL,instno=NULL) {  
+  if (is.null(waits))   { waits<-get("waits",envir=.GlobalEnv) }        # backward compatibility using global 'waits'
+  if (is.null(instno))  { instno<-get("instno",envir=.GlobalEnv) }      # backward compatibility using global 'instno'
+  
+  return (aggregate(     x=list(cpu= waits[waits$inst==instno,c(measure)] )
+                         , by=list(ct=date.round.hr(waits[waits$inst==instno,c("ct")])), FUN=mean, na.rm=TRUE))
+}
 
 #
 # cpu utilisation xfer function
@@ -463,6 +506,7 @@ cpu.xfer<-function(threadsec,threads=num_cpus,breakpoint=0.5,breakutil=0.8) {
   return ( (ifelse(util<breakpoint,util*breakutil/breakpoint,breakutil+(util-breakpoint)*(1-breakutil)/breakpoint))*threads )
 }
 
+
 cpu.xfer.agg.new<-function(df,threads=num_cpus,breakpoint=0.5,breakutil=0.8,is.util=FALSE) {
 #browser()
   # util is in decimal 0-1, 1= 100% util
@@ -474,6 +518,7 @@ cpu.xfer.agg.new<-function(df,threads=num_cpus,breakpoint=0.5,breakutil=0.8,is.u
   return ( df )
 }
 
+# TODO - use cpu.xfer function for caluclation?
 cpu.xfer.agg<-function(df,threads=num_cpus,breakpoint=0.5,breakutil=0.8,is.util=FALSE) {
   util<-df$cpu/threads
   df$cpu<-ifelse(util<breakpoint,util*breakutil/breakpoint,breakutil+(util-breakpoint)*(1-breakutil)/breakpoint)*threads
@@ -515,6 +560,43 @@ initLegend<-function() {
 #
 
 #
+# Round os with a number of standard deviations added
+#
+
+# Dependencies:  function date.round.hr()
+#                <sga> holds the data being rounded
+#                instance number in variable <instno>
+# input:  sga$<measure>
+# output: data frame ct,x   (chart time, metric rounded by the hour)    
+# 
+
+# TO DO
+# Change output name, ram is from when only the ram was aggregated
+# Parameter for passing sga input (functional paradigm)
+# Possible non-hourly period
+
+#
+# imageSizes
+#
+
+# Stanardise the paper sizes
+
+imageSize<-function(ratio.name="3x4",width=1200,ratio=NA,res=100) {
+  if (!exists("imageSizes")) paperSizes<<-read.csv(paste(refdir,"print-ratios.csv",sep=""),header=TRUE,as.is=TRUE)
+  if (is.na(ratio)) { 
+    ratio<-paperSizes[paperSizes$name==ratio.name,"ratio"]
+    opfmt<-paperSizes[paperSizes$name==ratio.name,"name"]
+  } else {
+    opfmt<-paste("1x",round(1/ratio),sep="")
+  }
+  return ( list(width=width,height=ceiling(width*ratio),res=res,name=opfmt )) 
+}
+
+# setup a defaut
+img<-imageSize()
+
+
+#
 # axes.max
 #
 
@@ -523,14 +605,46 @@ initLegend<-function() {
 # Dependencies:  
 #
 # variables:  ip  : a vector or list containing the values for plotting
-#
+#            qth  : quantity threshold (vector)
+#            qth.max.factor : account for commercial constraints, multiply the max found by this factor
+#                           : and return the qth below or equal to this value
+#                           : i.e. the qth <= factor * found max qth
 
-axes.max<-function(ip) {
-  xm.l<-log10(max(ip,1))
-  xm.e<-as.integer(xm.l)
-  return (10^xm.e*(round(10^(xm.l-as.integer(xm.l))*1.1,digits=1)))  
+axes.max<-function(ip,qth,qth.max.factor) {
+  if (missing(qth)) {   # missing quantise thresholds, round to nearest 0.1 decade, and add 10%
+      xm.l<-log10(max(ip,1))
+      xm.e<-as.integer(xm.l)
+      return (10^xm.e*(round(10^(xm.l-as.integer(xm.l))*1.1,digits=1)))
+  }
+  a.max<-min(qth[max(ip)<=qth])
+  if (missing(qth.max.factor)) return (a.max*1.1)    # return max
+  
+  # qth + qth.max.factor set
+  min(qth[a.max*qth.max.factor<=qth])*1.1
 }
 
+#axes.max(db.cpu.cum[length(db.cpu.cum)]/2)
+#axes.max(db.cpu.cum[length(db.cpu.cum)]/2,qth=qth)
+#axes.max(1:7,qth=qth)
+#axes.max(1:7,qth=qth,2.0) # commercial rule, find next size no more than 2x current size
+
+#
+# axes.max, quantised for Cloud charting 
+#
+
+# Find a maximum value for axes.  Round to the nearest quantised capacity and *1.2 for space at top of graph
+#
+# Dependencies:  
+#
+# variables:  ip  : a vector or list containing the values for plotting
+#             qth : quantisation thresholds
+#
+
+#axes.max.qth<-function(ip) {
+#  xm.l<-log10(max(ip,1))
+#  xm.e<-as.integer(xm.l)
+#  return (10^xm.e*(round(10^(xm.l-as.integer(xm.l))*1.1,digits=1)))  
+#}
 
 #
 # DrawPlotArea
@@ -812,6 +926,16 @@ printServerCapacity<-function(model,resource,servers=1,capacity=-1,util=1.0,scal
 # TO DO:
 #
 # Tidy up final data population using LAG
+# 
+# Handle instance starts half way though data set (this was designed to fill gaps, not non-existant data)
+# If there's no previous row fill with 0s
+# 
+# TODO
+# WARNING this is a temporary fix up.   There could be another database on the same host that has the valid data.
+#                                       Design is flawed  - data is recorded by DB, but related to host.
+#                                       Consider holding data by host not database! Bigger change will have to wait
+#                                       Will have to wait till all data is processed before fix up using data from
+#                                       other active databases on host where they exist
 #
 #osdf<-o.tmp
 os.data.prep<-function(osdf) {
@@ -857,12 +981,17 @@ os.data.prep<-function(osdf) {
   # look at replace function
   
   
-  
+  # TODO this is all very procedural! Vectorise?
   for (i in instances) {  
     psnap<-NULL
+#    browser()
     for (tgt in osdf[osdf$inst==i ,"snap_id"]) {
       if ( is.na(osdf[osdf$snap_id==tgt & osdf$inst==i,"idle"])) {   # if this row is blank use the last rows values
-        osdf[osdf$snap_id==tgt & osdf$inst==i,datacols]<-osdf[osdf$snap_id==psnap & osdf$inst==i,datacols]
+        if ( is.null(psnap) )  { # first rowfix
+              osdf[osdf$snap_id==tgt & osdf$inst==i,datacols]<-c(100,0,0,0,0,0,0,0,0,0)
+         } else { # all other rows
+              osdf[osdf$snap_id==tgt & osdf$inst==i,datacols]<-osdf[osdf$snap_id==psnap & osdf$inst==i,datacols]
+         }
       }
       psnap<-tgt
     }
@@ -910,7 +1039,7 @@ os.data.prep<-function(osdf) {
 #
 metric.names<-read.csv(paste(refdir,"metric_names.csv",sep=""),header=TRUE,as.is=TRUE)
 #metric.plot("phyrd_blks")
-metric.plot<- function(metric,measure="avg",save.pngs=FALSE,ymax=NULL,p.dblist=NULL,p.stack=TRUE,p.legend=TRUE) {
+metric.plot<- function(metric,measure="avg",save.pngs=FALSE,ymax=NULL,p.dblist=NULL,p.stack=TRUE,p.legend=TRUE,p.img=imageSize()) {
   #browser()
   capacityCol.max<-rgb(255,165,0,125,maxColorValue = 255)   # orange 50% alpha
   m.avg <-cumulator.df(startdate)
@@ -924,10 +1053,21 @@ metric.plot<- function(metric,measure="avg",save.pngs=FALSE,ymax=NULL,p.dblist=N
   
   for (db in l.dblist) {
     metrics<-get(paste("metrics.",db,sep=""))
-    instances<-instlist[instlist$dbname==db,"inst"]
+    
+    #
+    # TODO: 2018-07-24 see general disucssion udner CPU about unqiue instance numbers
+    #
+    # tempfix: unique(instlist)
+    
+    instances<-unique(instlist[instlist$dbname==db,"inst"])
     
     for (instno in instances) {
       print(paste(db,"instance",instno,sep=" "))
+      
+      #
+      # TODO: 2018-07-24: check host_name variable set is not used, then remove
+      #
+      
       host_name<-instlist[instlist$dbname==db & instlist$inst==instno,"host_name"]
       dbinst<-paste(db,instno,sep="_")
       
@@ -954,10 +1094,14 @@ metric.plot<- function(metric,measure="avg",save.pngs=FALSE,ymax=NULL,p.dblist=N
   # Plotting secion
   #
   
+  #browser()
+  
   m.txt<-gsub(" ","-",measure)
-  filepreffix<-paste(testname,gsub("_","-",metric),m.txt,"profile-",sep="-")
+  filepreffix<-paste(testname,gsub("_","-",metric),m.txt,"auto-profile-",sep="-")
   pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
-  if (save.pngs) { png(file=pngfile,width=1200,height=900, res=100) }
+  print(pngfile)
+  
+  if (save.pngs) { png(file=pngfile,width=p.img$width,height=p.img$height, res=p.img$res) }
   metric.title<-metric.names[metric.names$preffix==metric,"title"]
   plotTitle<-paste(testname," Cumulative Profile - ",metric.title," (",measure,")",sep="")
   

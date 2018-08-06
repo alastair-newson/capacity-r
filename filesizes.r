@@ -44,7 +44,8 @@ createRampPalette(rampcols=c("cornflower blue","springgreen3","orange3","firebri
 bpx<-barplot(
     matrix(c(fs.jun$filegb,fs.aug$filegb)/1000,ncol=2,byrow=FALSE)
   , beside=FALSE, col=(1) # two stacked
-  , border="white"
+  , border="#EEDDAA"  #white"
+  , width=c(10,10)
   , ylim=c(0,300)
   , names.arg=c("Jun","Aug"), cex.names=0.7, cex.axis=0.7
   , xlab="Month", ylab="Size TB", main="Vodafone NewCo Database Sizes"

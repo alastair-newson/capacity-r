@@ -30,6 +30,13 @@ rm(idx,legendcol,legendlist,results.hr,result.cols)
 #par(oma=c(1,1,1,1)) # default
 #par(mar=c(5,6,6,5))
 #layout.show(nf)
+imageSizes<-read.csv(paste(refdir,"print-ratios.csv",sep=""),header=TRUE,as.is=TRUE)
+img<-imageSize()                                         # Original (default) - 3x4, 1200x900 res=100
+img<-imageSize(ratio.name="1x3",width=1200,res=100)    # Wide
+img<-imageSize(ratio.name="1x4",width=1200,res=100)    # very Wide) 
+img<-imageSize(ratio.name="3x4",width=1200,res=140)    # PPT - higher res increases size of fonts
+img<-imageSize(ratio.name="3x4",width=1200,res=80)     # PPT - smaller fonts
+img<-imageSize(ratio.name="root3",width=1200,res=100)  # Wider Ratio for reports (save vertical space)
 
 # ============================================================
 # PRINT 4 plot pages cumulating values over all instances
@@ -42,16 +49,22 @@ instlist[instlist$dbname==db,"host_name"]
 server<-getDbServerModel(db)
 serverModel<-server$model
 
+targetServer<-serverType("ProLiant DL580 G7 (2.40 GHz, Intel Xeon E7-4870)")
+targetServer<-serverType("generic")
 targetServer<-serverType("X6-2")
+targetServer<-serverType("SPARC T5-1B")
+targetServer<-serverType("Oracle Cloud")
+
+paper<-imageSize(ratio.name="1x3",width=1200)
 
 save.pngs<-FALSE
 # =============== PLOTTING SUMMARY PLOT ============================
 filepreffix<-paste(testname,serverModel,"summary-",sep="-")
 pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
-if (save.pngs) { png(file=pngfile,width=2000,height=1500, res=100) }
+if (save.pngs) { png(file=pngfile,width=img$width,height=img$height, res=img$res) }
 
 #nf <- layout(matrix(c(1),1,1,byrow=TRUE), c(2), c(1), TRUE)
-nf <- layout(matrix(c(1,2),2,1,byrow=TRUE), c(3,3), c(1,1), TRUE)
+#nf <- layout(matrix(c(1,2),2,1,byrow=TRUE), c(3,3), c(1,1), TRUE)
 #nf <- layout(matrix(c(1,2,3,4),2,2,byrow=TRUE), c(1.6,1.6), c(1,1), TRUE)
 #layout.show(nf)
 #par(oma=c(5,4,4,2)) # default
@@ -69,7 +82,7 @@ capacityCol<-"slateblue3"
 # Set the colour palette() standardised for this customer
 #createRampPalette(rampcols=c("blue","orange","red"),ramplength=100)
 
-createRampPalette(rampcols=c("cornflower blue","springgreen3","orange3","firebrick2"),ramplength=8)
+createRampPalette(rampcols=c("cornflower blue","springgreen3","orange3","firebrick2"),ramplength=7)
 #createRampPalette(rampcols=c("blue","lightblue","lightgreen","darkgreen"),ramplength=30)
 #createRampPalette(rampcols=c("blue","lightblue","darkgreen","lightgreen"),ramplength=30)
 
@@ -77,14 +90,18 @@ createRampPalette(rampcols=c("cornflower blue","springgreen3","orange3","firebri
 sw<-400
 swbase<-400
 period<-as.integer(enddate-startdate)
-period<-14
+#period<-14
 # Collect by server data
 
 ### ======================================================================================
 #   CUMULATIVE Plot offset by server
 #   DATA Preparation  CPU and RAM
 ### ======================================================================================
-createRampPalette(rampcols=c("cornflower blue","springgreen3","orange3","firebrick2"),ramplength=8)
+createRampPalette(rampcols=c("cornflower blue","springgreen3","orange3","firebrick2"),ramplength=8,plotbar=FALSE)
+
+# colour ramp based on # dbs
+length(dblist)
+createRampPalette(rampcols=c("cornflower blue","springgreen3","orange3","firebrick2"),ramplength=length(dblist),plotbar=TRUE)
 
 #createRampPalette(rampcols=c("blue","lightblue","lightgreen","darkgreen"),ramplength=30)
 
@@ -102,6 +119,7 @@ dbnames<-c("z","z")   # keep and ordered list of dbnames for later plotting
 initLegend()
 
 legendcol<-NULL
+graphcol<-NULL
 legendlist<-NULL
 
 unique.host<-unique(instlist$host_name)
@@ -110,8 +128,10 @@ unique.host<-unique(instlist$host_name)
 #db<-db.per.server[1]
 instno<-1
 
-host_name<-unique.host[6]
+#host_name<-unique.host[6]
 for (host_name in unique.host) {
+  print(paste("processing:",host_name))
+  
   db.on.host<-instlist[instlist$host_name==host_name,"dbname"]
   server<-getHostServerModel(host_name)
   
@@ -139,15 +159,17 @@ for (host_name in unique.host) {
   firstDB<-TRUE
   db<-db.on.host[1]
   for (db in db.on.host)  {
+    
     metrics<-get(paste("metrics.",db,sep=""))
     sga<-get(paste("sga.",db,sep=""))
     
     # missing instance number (load on this host)
     # naming columns differently
-    inst<-instlist[instlist$dbname==db & instlist$host_name==host_name, 'inst']
-    dbinst<-paste(db,inst,host_name,sep='_')
+    # agg.metric uses glocal instno if not passed as variable, change from inst to instno 13.03.2018
+    instno<-instlist[instlist$dbname==db & instlist$host_name==host_name, 'inst']
+    dbinst<-paste(db,instno,host_name,sep='_')
     print(paste("processing:",dbinst))
-    
+  
     hostnames<-c(hostnames,host_name)  # add in the hostname for this databse instance
     dbnames<-dbnames<-c(dbnames,db)    # add in the dbname for this instance
     
@@ -169,7 +191,10 @@ for (host_name in unique.host) {
     legendlist[idx]<-paste(db," - ",instno,"",host_name)
     # palette has 3 colours, each DB starts at each new colour and increments along by instance
     #colidx<-which(dblist==db)*numcolours/3+inst-(numcolours/3)    # last element is correction because db index starts from 1 not 0
-    colidx<-which(dblist==db)+inst*numcolours/4-(numcolours/4)    # last element is correction because inst index starts from 1 not 0
+    #colidx<-which(dblist==db)+inst*numcolours/4-(numcolours/4)    # last element is correction because inst index starts from 1 not 0
+    
+    # do by db - all 1 db has same colour
+    colidx<-which(dblist==db)
     legendcol<-c(legendcol,colidx)
     graphcol<-c(graphcol,colidx)  # 1 line added per row on db.cpu
     idx<-idx+1
@@ -185,32 +210,34 @@ head(host.cpu)
 head(os.cpu)
 hostnames
 dbnames
-
+opfmt<-img$name
 #legendcol<-legendcol[-1]  # remove the first item from the list
 #graphcol<-graphcol[-1]    # remove the first item from the list
+
 
 ### ======================================================================================
 #   CUMULATIVE Plot offset by server
 #   Plotting
 ### ======================================================================================
-
+max(colidx)
 #createRampPalette(rampcols=c("blue","lightblue","lightgreen","darkgreen"),ramplength=16)
-save.pngs<-TRUE
+#createRampPalette(namedCols("capacity"),ramplength = max(8,max(graphcol)+2))
+save.pngs<-FALSE
 
-filepreffix<-paste(testname,"cpu-2-",sep="-")
-pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
-if (save.pngs) {png(file=pngfile,width=1200,height=900, res=100)}
+filepreffix<-paste(testname,"cpu-cum-byhost",sep="-")
+pngfile=paste(outputdir,filepreffix,".png",sep="")
+if (save.pngs) {png(file=pngfile,width=img$width,height=img$height, res=img$res)}
 
 plotTitle<-paste(testname, "CPU Cumulative Profile")
 
-cpuMax<-900
+cpuMax<-axes.max(sum(hostlist$num_cpus))
 drawPlotArea(cpuMax,"CPU Thread Secs/sec",plotTitle,period=period)
 
 db.cols<-colnames(db.cpu)
 host.cols<-colnames(host.capacity)
 
 #idx<-3
-# Draw database ram (from metrics) cumulated by instance on each server.
+# Draw database CPU (from metrics) cumulated by instance on each server.
 for (idx in c(3:(length(db.cpu))) ) {  # idx1 = ct, idx2 = 0 base
   #if (idx==10) browser()
   #browser()
@@ -238,22 +265,23 @@ for (idx in c(3:(length(db.cpu))) ) {  # idx1 = ct, idx2 = 0 base
 
 
 # draw OS reported CPU as line on each server
-#for (idx in c(3:(length(os.cpu)))) {
-#  print(idx)
-#  lines(os.cpu$ct,os.cpu[[idx]]+host.capacity[[idx-1]],col=graphcol[idx*3-8], type="l", lty=5, lwd=0.6 )
-#  lines(os.cpu$ct,os.cpu[[idx]]+host.capacity[[idx-1]],col=numcolours+alpha05, type="l", lty=1, lwd=0.8 )
-#}
+for (idx in c(3:(length(os.cpu)))) {
+  print(idx)
+  #lines(os.cpu$ct,os.cpu[[idx]]+host.capacity[[idx-1]],col=graphcol[idx*3-8], type="l", lty=5, lwd=0.6 )
+  lines(os.cpu$ct,os.cpu[[idx]]+host.capacity[[idx-1]],col=numcolours-2+alpha05, type="l", lty=1, lwd=0.8 )
+}
 
 # Draw a line separating each of the hosts
 for (idx in c(2:(length(host.capacity))) ) {
-  lines(host.capacity$ct, host.capacity[[idx]], col=graphcol[idx-1], type="l", lty=1)
+  lines(host.capacity$ct, host.capacity[[idx]], col=1+alpha05, type="l", lty=1)
 }
 
 # TODO Colour and legend ordering!
 
 #printServerCapacity(model="X5-2",resource="threads",servers=c(1),util=0.50,col="darkgrey",endtext="(Eighth Rack Capacity)") 
 #printServerCapacity(model="X5-2",resource="threads",servers=c(2),util=0.50,col="darkgrey",endtext="(Quarter Rack Capacity)") 
-legend('topright', rev(legendlist) , col=rev(legendcol), cex=0.75, lty=c(1), lwd=c(1.5) )                           
+#legend('topright', rev(legendlist) , col=rev(legendcol), cex=0.75, lty=c(1), lwd=c(1.5) )                           
+legend('topright', c(rev(legendlist),"OS CPU") , col=c(rev(legendcol),numcolours-2+alpha05), cex=0.75, lty=c(1), lwd=c(1.5) )                           
 
 if (save.pngs) {dev.off()}
 
@@ -264,19 +292,19 @@ if (save.pngs) {dev.off()}
 
 #createRampPalette(rampcols=c("blue","lightblue","lightgreen","darkgreen"),ramplength=16)
 
-filepreffix<-paste(testname,"ram-",sep="-")
-pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
-if (save.pngs) {png(file=pngfile,width=1200,height=900, res=100)}
+filepreffix<-paste(testname,"ram-cum-byhost",sep="-")
+pngfile=paste(outputdir,filepreffix,".png",sep="")
+if (save.pngs) {png(file=pngfile,width=img$width,height=img$height, res=img$res)}
 
 plotTitle<-paste(testname, "RAM Cumulative Profile")
 
-ramMax<-1200
-drawPlotArea(ramMax,"GB RAM")
+ramMax<-600
+drawPlotArea(ramMax,"GB RAM",plotTitle,period=period)
 
 db.cols<-colnames(db.cpu)
 host.cols<-colnames(host.capacity)
 
-idx<-6
+#idx<-6
 # Draw database cpu (from metrics) cumulated by instance on each server.
 for (idx in c(3:(length(db.cpu))) ) {  # idx1 = ct, idx2 = 0 base
   #if (idx==10) browser()
@@ -318,15 +346,32 @@ if (save.pngs) {dev.off()}
 #
 ### =============================== GRAPHS.R ====================================
 
-save.pngs<-FALSE
+save.pngs<-TRUE
+
 
 #targetServer<-serverType("Exadata Cloud")
-targetServer<-serverType("X6-2")
+targetServer<-serverType("ProLiant DL580 G7 (2.40 GHz, Intel Xeon E7-4870)")
+#targetServer<-serverType("X6-2")
+#targetServer<-serverType("SPARC T5-1B")
 
-createRampPalette(rampcols=c("cornflower blue","springgreen3","orange3","firebrick2"),ramplength=8)
+#createRampPalette(rampcols=randCols(paletteLen=3),ramplength=8,plotbar=TRUE)
+
+createRampPalette(rampcols=namedCols("capacity"),ramplength=8,plotbar=FALSE)
+#
+#createRampPalette(rampcols=c("cornflower blue","springgreen3","orange3","firebrick2"),ramplength=8)
 capacityCol.max<-rgb(255,165,0,125,maxColorValue = 255)   # orange 50% alpha
 capacityCol="goldenrod4"
 capacityCol="steelblue4"
+
+img<-imageSize()                                         # Original (default)
+img<-imageSize(ratio.name="1x3",width=1200,res=100)    # Wide
+img<-imageSize(ratio.name="3x4",width=1200,res=140)    # PPT - higher res increases size of fonts
+img<-imageSize(ratio.name="root3",width=1200,res=100)  # Wider Ratio for reports (save vertical space) 
+img<-imageSize(ratio.name="3x4",width=1200,res=100)    # PPT - smaller fonts
+#res<-100   #  default   (width=1200)
+#res<-140   # use for PPT images (readable on a page on) on width=1200
+
+opfmt<-img$name
 
 #filepreffix<-paste(testname,"summary-1-",sep="-")
 #pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
@@ -344,15 +389,24 @@ capacityCol="steelblue4"
 #   CUMULATIVE Plot (no /server offset)
 #   DATA Preparation
 ### ======================================================================================
+# colour cycle with 8 colours, or 1 colour ramp
+createRampPalette(namedCols("capacity"),ramplength=8)
+numcolours
 
+#numcolours<-length(dblist)+2
+#createRampPalette(namedCols("capacity"),ramplength=numcolours)
+#numcolours
 # create 4 way plot 
 #par(mar=c(5,6,6,5))
+period<-as.integer(enddate-startdate)
 
-db.cpu<-cumulator.df(startdate)
-db.cpu.max<-cumulator.df(startdate)
-db.cpu.cum<-cumulator.df(startdate)
-db.cpu.sd<-cumulator.df(startdate)
-db.aas<-cumulator.df(startdate)
+db.cpu<-cumulator.df(startdate,period)
+db.cpu.max<-cumulator.df(startdate,period)
+db.cpu.cum<-cumulator.df(startdate,period)
+db.cpu.sd<-cumulator.df(startdate,period)
+db.aas<-cumulator.df(startdate,period)
+
+db.cpu.inst.max<-cumulator.df(startdate,period)
 
 initLegend()
 legendlist<-NULL
@@ -361,16 +415,32 @@ legendcol<-NULL
 db<-dblist[1]
 
 # do it for all databases on the server of the first database
-
+#dblist.sav<-dblist
+#dblist<-dblist[1]
 for (db in dblist) {
   metrics<-get(paste("metrics.",db,sep=""))
-  instances<-instlist[instlist$dbname==db,"inst"]
+  
+  # TODO temp fix 2018-07-24 instlist can have duplicate instances beacuse of changing host name - instance moves around a cluster, or cloned
+  instances<-unique(instlist[instlist$dbname==db,"inst"])
 
   instno<-1
   for (instno in instances) {
     print(paste(db,"instance",instno,sep=" "))
-    host_name<-instlist[instlist$dbname==db & instlist$inst==instno,"host_name"]
-    num_cpus<-instlist[instlist$dbname==db & instlist$inst==instno,"num_cpus"]
+    
+    #
+    # TODO: temp fix for num_cpus varying over time series. 
+    #
+    # Problem: num_cpus could vary over the time series.  num_cpus is derived from the hostname with one value for whole time series
+    #          hostname can have more than one value with instance changing host 
+    #          REWORK with num_cpus as a vector not a single value
+    #
+    # tempfix: pick one host_name and num_cpus on assumption most of the time this will be a move between servers of the same capacity in a cluster.
+    #          append [1]   ..."host_name"][1]
+    #
+    # Note: host_name setting looks like it is redundnant code here
+  
+    host_name<-instlist[instlist$dbname==db & instlist$inst==instno,"host_name"][1]
+    num_cpus<-instlist[instlist$dbname==db & instlist$inst==instno,"num_cpus"][1]
     dbinst<-paste(db,instno,sep="_")
     
     # need to scale cpu to specint ration between server and target, Oracle sees threads as CPUs in AWR
@@ -379,9 +449,14 @@ for (db in dblist) {
     serverModel<-server$model
     cpu.scaling<-server$specint_thread/targetServer$specint_thread
     
+    #
+    # TODO: num_cpus used in the cpu.xfer calculation is fixed, it can vary of the time series if the host changes.
+    #
+    
     #db.cpu<-addTotal(db.cpu, cpu.xfer.agg.old(agg.metric("cpu_avg"),num_cpus*100) ,        1*cpu.scaling/100, paste(dbinst,"cpu_avg",sep="_"), FALSE)
     db.cpu    <-addTotal(db.cpu    , cpu.xfer.agg(agg.metric("cpu_avg"),num_cpus*100) , cpu.scaling/100, paste(dbinst,"cpu_avg",sep="_"), FALSE)
     db.cpu.max<-addTotal(db.cpu.max, cpu.xfer.agg(agg.metric("cpu_max"),num_cpus*100) , cpu.scaling/100, paste(dbinst,"cpu_max",sep="_"), TRUE)
+    db.cpu.inst.max<-addTotal(db.cpu.inst.max, cpu.xfer.agg(agg.metric("cpu_max"),num_cpus*100) , cpu.scaling/100, paste(dbinst,"cpu_max",sep="_"), FALSE)
     db.cpu.cum<-addTotal(db.cpu.cum, cpu.xfer.agg(agg.metric("cpu_avg"),num_cpus*100) , cpu.scaling/100, paste(dbinst,"cpu_avg","cum",sep="_"), TRUE)
 
     #db.cpu.sd<-addTotal(db.cpu.sd, agg.metric.sd("cpu_per_s",0.5),    1*cpu.scaling, paste(dbinst,"cpu_per_sd","cum",sep="_"), TRUE)  # 
@@ -400,37 +475,91 @@ for (db in dblist) {
   
 } # db loop
 
+graphcol<-graphcol[-1]  # TODO fix dummy first item in graphcol vector
+
 ### ======================================================================================
 #   CUMULATIVE CPU Plot (4 way plot #1)
 #   Plotting
 ### ======================================================================================
+#save.svgs<-TRUE
+save.pngs<-FALSE
 
-
-filepreffix<-paste(testname,"cpu-profile-",sep="-")
+filepreffix<-paste(testname,opfmt,"cpu-profile-",sep="-")
 pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
-if (save.pngs) { png(file=pngfile,width=1200,height=900, res=100) }
+#svgfile=paste(outputdir,filepreffix,"totals.svg",sep="")
+if (save.pngs) { png(file=pngfile,width=img$width,height=img$height, res=img$res) }
+#if (save.svgs) { svg(file=svgfile,width=img$width/img$res,height=img$height/img$res) }
+
+#createRampPalette(rampcols=randCols(paletteLen=3),ramplength=8,plotbar=TRUE)
 
 #cpuMax<-260
 # Max of capacity available - specially for single server/database
-cpuMax<-axes.max(max(db.cpu.max[,ncol(db.cpu.max)])) 
+
+cpuMax<-axes.max( max( c(num_cpus,db.cpu.max[,ncol(db.cpu.max)]) )) 
 plotTitle<-paste(testname, "CPU Cumulative Profile")
-drawPlotArea(cpuMax,"CPU Thread Secs/sec",plotTitle)
+drawPlotArea(cpuMax,paste("CPU Thread Secs/sec (Target ",targetServer$server_name,")",sep=""),period=as.numeric(period),plotTitle)
 
 for (idx in c(1:(length(db.cpu.cum)-2)) ) {
   polygon( c(db.cpu.cum$ct, rev(db.cpu.cum$ct)), c(db.cpu.cum[[idx+1]], rev(db.cpu.cum[[idx+2]])),col=graphcol[idx]+alpha05,border=graphcol[idx]+alpha05)
   #  lines(db.aas$ct, db.aas[[idx+2]], col=graphcol[idx]+alpha05, type="l", lty=3)
 }
 
+
 # draw the OS data
 #for (idx in c(1:(length(os.cpu)-2)) ) {
 #  lines(os.cpu$ct, os.cpu[[idx+2]], col=legendcol[idx]+2, type="l")
 #}
 
-# Draw the server capacity
-lines(db.cpu.cum$ct,db.cpu.max[[idx+2]],col=capacityCol.max,type="l",lty=1)
-#printServerCapacity(model="X6-2",resource="threads",servers=c(2:4),util=0.7, col=capacityCol) 
-printServerCapacity(model=targetServer$model,resource="threads",servers=c(1,2),util=0.7, col=capacityCol,endtext=" (Quarter Rack)") 
-printServerCapacity(model=targetServer$model,resource="threads",servers=c(3),util=0.7, col=capacityCol,endtext=" (Half Rack 1st compute node)") 
+# higest likely CPU line
+
+# find the highest peak (max) at a sample time
+# find the sum of averages
+# replace the average of the highest sample with the higest sample, i.e. value = sum - avg + max
+tx<-cbind(db.cpu[3:length(db.cpu)],db.cpu.inst.max[3:length(db.cpu.cum)])      # inst and max in one set for easy apply manipulation
+
+lines(db.cpu$ct,
+       apply(tx,1,function(x) { l<-length(x); hl<-l/2 ; al<-1:hl; ml<-(hl+1):l;   
+                                m<-max(x[ml]) ;              # max inst value
+                                w<-min(which(x[ml]==m)) ;    # which instance has this value, arbitarily choose 1 if >1 have same value
+                                sum(x[al])+m-x[[w]];         # sum(avg) +   max(max)-   avg val for max(max) - note w=offset in 'short list'
+                         } )
+      , col=capacityCol.max, type="l", lty=1)
+
+rm(tx)
+
+# Draw highest individual 15s peak within hourdb.cpu.cum[[length(db.cpu.cum)]]
+#lines(db.cpu$ct, apply(db.cpu.max[3:length(db.cpu.max)],1,max), col=capacityCol.max, type="l", lty=1)
+
+
+# Draw the 15s max capacity used
+#lines(db.cpu.cum$ct,db.cpu.max[[idx+2]],col=capacityCol.max,type="l",lty=1)
+
+# Draw vertical line at a given time show an event location, e.g. this is where you supplied an AWR report
+#lines(  rep(awr.datetime("20170220 08:00:00"),2)   , c(cpuMax*0.1,cpuMax*0.8), col=12, type="l", lty=2)
+
+# cloud
+#printServerCapacity(model="Oracle Cloud",resource="threads",servers=c(0.125),util=1, col=capacityCol,autotext=FALSE,endtext = "OC3/OC3M") 
+#printServerCapacity(model="Oracle Cloud",resource="threads",servers=c(0.25),util=1, col=capacityCol,autotext=FALSE,endtext = "OC4/OC4M") 
+#printServerCapacity(model="Oracle Cloud",resource="threads",servers=c(0.5),util=1, col=capacityCol,autotext=FALSE,endtext = "OC5/OC5M") 
+#printServerCapacity(model="Oracle Cloud",resource="threads",servers=c(1),util=1, col=capacityCol,autotext=FALSE,endtext = "OC6/OC6M") 
+
+#printServerCapacity(model="X3-2",resource="threads",servers=c(1,2),util=0.7, col=capacityCol) 
+
+#printServerCapacity(model="X6-2",resource="threads",servers=c(1,2),util=0.7, col=capacityCol) 
+
+#printServerCapacity(model="X6-2",resource="threads",servers=c(0.25),util=0.7, col=capacityCol,autotext=FALSE,endtext = "Exadata X6-2 Quarter Rack x1 server at 70% utilisation") 
+#printServerCapacity(model="X6-2",resource="threads",servers=c(0.5),util=0.7, col=capacityCol,autotext=FALSE,endtext = "Exadata X6-2 Quarter Rack min commit (22 Cores) at 70% utilisation") 
+#printServerCapacity(model="X6-2",resource="threads",servers=c(0.5),util=1, col=capacityCol,autotext=FALSE,endtext = "Exadata X6-2 Quarter Rack min commit (22 Cores)") 
+
+# x6-2 cloud min commit
+#printServerCapacity(model="X6-2",resource="threads",capacity=88,servers=c(1),util=0.7, col=capacityCol, endtext="Exadata x6-2") 
+#printServerCapacity(model="X6-2",resource="threads",capacity=88,servers=c(1),util=1, col=capacityCol, endtext="Exadata CS Minimum commit") 
+
+#printServerCapacity(model=targetServer$model,resource="threads",servers=c(1,2),util=0.7, col=capacityCol,endtext=" (Quarter Rack)") 
+#printServerCapacity(model=targetServer$model,resource="threads",servers=c(3),util=0.7, col=capacityCol,endtext=" (Half Rack 1st compute node)") 
+#printServerCapacity(model=targetServer$model,resource="base CPU",servers=c(1),capacity=44,util=1.0, col=capacityCol, endtext = "Quarter Rack Non-Metered Minimim 22 OCPU (44 threads)", autotext = FALSE)
+#printServerCapacity(model=targetServer$model,resource="burst CPU",servers=c(1),capacity=64,util=1.0, col=capacityCol, endtext = "Burst Max 2x-non metered 32 Cores (64 threads)", autotext = FALSE)
+#printServerCapacity(model=targetServer$model,resource="max CPU",servers=c(1),capacity=168,util=1.0, col=capacityCol, endtext = "Quarter Rack Max 84 OCPU (168 threads)", autotext = FALSE)
 #printServerCapacity(model="X5-2",resource="threads",servers=c(2:4),util=0.7, col=capacityCol) 
 #printServerCapacity(model=serverModel,resource="threads",servers=c(4),util=1.0, col=capacityCol, endtext=" (Current Capacity)") 
 #printServerCapacity(model=serverModel,resource="threads",servers=c(4),util=0.7, col=capacityCol) 
@@ -441,17 +570,19 @@ printServerCapacity(model=targetServer$model,resource="threads",servers=c(3),uti
 #printServerCapacity(model="X5-2",resource="cores",servers=c(1,2,3),cur.capacity=144,util=1.0,scale=2,col=10+alpha05,endtext = " ", autotext = FALSE)
 #printServerCapacity(model="X5-2",resource="cores",servers=c(4),cur.capacity=144,util=1.0,scale=2,col=10,endtext = "(Additional servers)")
 
-legend('topright', c("sum of max 15sec samples",rev(legendlist))  , col=c(capacityCol.max,rev(legendcol)), cex=0.6, lty=c(1), lwd=c(1.5) )                               
+legend('topright', c("Likely combined peak",rev(legendlist)) , col=c("orange",rev(legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
+#legend('topright', c("sum of max 15sec samples",rev(legendlist))  , col=c(capacityCol.max,rev(legendcol)), cex=0.6, lty=c(1), lwd=c(1.5) )                               
 
 if (save.pngs) { dev.off() }
-=
+if (save.svgs) { dev.off() }
+
 ### =====================================================================================
 #   Memory Plot  (4 way plot #2)
 #   Plotting
 ### ======================================================================================
 
-db.ram.cum<-cumulator.df(startdate) 
-db.ram.ins<-cumulator.df(startdate) 
+db.ram.cum<-cumulator.df(startdate,period) 
+db.ram.ins<-cumulator.df(startdate,period) 
 initLegend()
 legendcol<-NULL
 legendlist<-NULL
@@ -463,12 +594,23 @@ for (db in dblist) {
   
   # file will be for one db only (source AWR repository)
   db_name<-db #as.character(unique(metrics$dbname))
-  instances<-instlist[instlist$dbname==db_name,"inst"]
+  
+  #
+  # TODO: Instance host change, see above disucssion under CPU
+  #
+  # Tempfix:  unqiue instance number list
+  
+  instances<-unique(instlist[instlist$dbname==db_name,"inst"])
   
   for (instno in instances) {
     # Get the means over the hr (AWR may be 15 or 30 min collections)
     
     print(paste(db,"instance",instno,sep=" "))
+    
+    #
+    # TODO: host_name setting here looks redundant - check and remove
+    #
+    
     host_name<-instlist[instlist$dbname==db_name & instlist$inst==instno,"host_name"]
     dbinst<-paste(db_name,instno,sep="_")
     
@@ -492,9 +634,11 @@ for (db in dblist) {
 
 } # dbloop
 
-filepreffix<-paste(testname,"ram-profile-",sep="-")
+graphcol<-graphcol[-1]  # TODO fix dummy first item in graphcol vector
+
+filepreffix<-paste(testname,opfmt,"ram-profile-",sep="-")
 pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
-if (save.pngs) { png(file=pngfile,width=1200,height=900, res=100) }
+if (save.pngs) { png(file=pngfile,width=img$width,height=img$height, res=img$res) }
 
 plotTitle<-paste(testname, "Memory (SGA+PGA) Instance Profile")
 scale=1   # data is already in GB
@@ -502,18 +646,31 @@ scale=1   # data is already in GB
 ram<-instlist$ram[1]/gb
 ramMax<-ram*nrow(instlist)
 
-ramMax<-50
-ramMax<-axes.max(max(db.ram.cum[,ncol(db.ram.cum)])) 
+ramMax<-128
+ramMax<-axes.max(max(db.ram.cum[,ncol(db.ram.cum)]))
+ramMax<-256
 
-drawPlotArea(ramMax*1.2/scale,"SGA + PGA (GB)",title = plotTitle)
+drawPlotArea(ramMax*1.2/scale,"SGA + PGA (GB)",startdate, period=as.numeric(period),title = plotTitle)
 
 for (idx in c(1:(length(db.ram.cum)-2)) ) {
   polygon( c(db.ram.cum$ct, rev(db.ram.cum$ct)), c(db.ram.cum[[idx+1]], rev(db.ram.cum[[idx+2]])) ,col=graphcol[idx]+alpha05,border=graphcol[idx])
 }
 
+#printServerCapacity(model="Oracle Cloud",resource="ram",servers=c(0.125),util=1, col=capacityCol,autotext=FALSE,endtext = "OC3") 
+#printServerCapacity(model="Oracle Cloud",resource="ram",servers=c(0.25),util=1, col=capacityCol,autotext=FALSE,endtext = "OC4") 
+#printServerCapacity(model="Oracle Cloud",resource="ram",servers=c(0.5),util=1, col=capacityCol,autotext=FALSE,endtext = "OC4M") 
+#printServerCapacity(model="Oracle Cloud",resource="ram",servers=c(0.5),util=1, col=capacityCol,autotext=FALSE,endtext = "OC5") 
+#printServerCapacity(model="Oracle Cloud",resource="ram",servers=c(1),util=1, col=capacityCol,autotext=FALSE,endtext = "OC5M") 
+#printServerCapacity(model="Oracle Cloud",resource="ram",servers=c(1),util=1, col=capacityCol,autotext=FALSE,endtext = "OC6") 
+
+printServerCapacity(model="X6-2",resource="ram",servers=c(1,2),util=1, col=capacityCol) 
+
+#printServerCapacity(model="X6-2",resource="ram",servers=c(3,6),util=1, col=capacityCol,autotext=FALSE,endtext = "Exadata /server") 
+
+
 #printServerCapacity(model="Current Server",resource="ram",capacity=ram,servers=c(4),col=capacityCol) 
 #printServerCapacity(model="X6-2",resource="ram",capacity=768,servers=c(2:4),col=capacityCol) 
-printServerCapacity(model="X6-2",resource="ram",capacity=768,servers=c(1,2),col=capacityCol) 
+#printServerCapacity(model="X6-2",resource="ram",capacity=720,servers=c(1,2),col=capacityCol) 
 #printServerCapacity(model="Exadata Cloud",resource="ram",capacity=248,servers=c(1,2),col=capacityCol, endtext="(Quarter Rack)") 
 #printServerCapacity(model="Exadata Cloud",resource="ram",capacity=248,servers=c(3,4),col=capacityCol, endtext="(Half Rack)") 
 
@@ -530,12 +687,15 @@ if (save.pngs) { dev.off() }
 #   Plotting
 ### ======================================================================================
 
-db.iops.max<-cumulator.df(startdate)
-db.iops.avg<-cumulator.df(startdate)
-db.iops.r.max<-cumulator.df(startdate)
-db.iops.r.avg<-cumulator.df(startdate)
-db.iops.w.max<-cumulator.df(startdate)
-db.iops.w.avg<-cumulator.df(startdate)
+db.iops.max<-cumulator.df(startdate,period)
+db.iops.avg<-cumulator.df(startdate,period)
+db.iops.r.max<-cumulator.df(startdate,period)
+db.iops.r.avg<-cumulator.df(startdate,period)
+db.iops.w.max<-cumulator.df(startdate,period)
+db.iops.w.avg<-cumulator.df(startdate,period)
+
+db.iops.perinst.max<-cumulator.df(startdate,period)
+
 
 initLegend()
 legendlist<-NULL
@@ -543,10 +703,21 @@ legendcol<-NULL
  
 for (db in dblist) {
   metrics<-get(paste("metrics.",db,sep=""))
-  instances<-instlist[instlist$dbname==db,"inst"]
+  
+  #
+  # TODO: 2018-07-24 see general disucssion udner CPU about unqiue instance numbers
+  #
+  # tempfix: unique(instlist)
+  
+  instances<-unique(instlist[instlist$dbname==db,"inst"])
 
 for (instno in instances) {
   print(paste(db,"instance",instno,sep=" "))
+  
+  #
+  # TODO: 2018-07-24: check host_name variable set is not used, then remove
+  #
+  
   host_name<-instlist[instlist$dbname==db & instlist$inst==instno,"host_name"]
   dbinst<-paste(db,instno,sep="_")
   
@@ -557,7 +728,10 @@ for (instno in instances) {
   db.iops.max<-addTotal(db.iops.max, agg.metric("phyw_iops_max"), redundancy, paste(dbinst,"write",sep="-"), TRUE)
   db.iops.avg<-addTotal(db.iops.avg, agg.metric("phyr_iops_avg"),               1, paste(dbinst,"read",sep="-"), TRUE)
   db.iops.avg<-addTotal(db.iops.avg, agg.metric("phyw_iops_avg")    , redundancy, paste(dbinst,"write",sep="-"), TRUE)
-  
+
+  db.iops.perinst.max<-addTotal(db.iops.perinst.max, agg.metric("phyr_iops_max"),           1, paste(dbinst,"read",sep="-"), FALSE)
+  db.iops.perinst.max<-addTotal(db.iops.perinst.max, agg.metric("phyw_iops_max"), redundancy, paste(dbinst,"write",sep="-"), FALSE)
+    
   db.iops.r.max<-addTotal(db.iops.r.max, agg.metric("phyr_iops_max"),           1, paste(dbinst,"read",sep="-"), TRUE)
   db.iops.r.avg<-addTotal(db.iops.r.avg, agg.metric("phyr_iops_avg"),               1, paste(dbinst,"read",sep="-"), TRUE)
   db.iops.w.max<-addTotal(db.iops.w.max, agg.metric("phyw_iops_max"), redundancy, paste(dbinst,"write",sep="-"), TRUE)
@@ -578,21 +752,27 @@ for (instno in instances) {
 
 } # db loop
 
+graphcol<-graphcol[-1]
 ### ======================================================================================
 #   IOPS total (4 way plot #3)
 #   Plotting - Magnified wrt Disk
 ### ======================================================================================
 
-filepreffix<-paste(testname,"iops-profile-",sep="-")
+filepreffix<-paste(testname,opfmt,"iops-profile-",sep="-")
 pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
-if (save.pngs) { png(file=pngfile,width=1200,height=900, res=100) }
+if (save.pngs) { png(file=pngfile,width=img$width,height=img$height, res=img$res) }
+
+# use for 2 up plot
+#nf <- layout(matrix(c(1,2),2,1,byrow=TRUE), c(3,3), c(1,1), TRUE)
 
 measure<-"avg"
+
 plotTitle<-paste(testname, "IOPS Cumulative Profile - ",ifelse(measure=="max","sum of max 15s samples","1 hour averages"))
 scale=1   # easy scaling
 ioMax<-axes.max(max(db.iops.max[,ncol(db.iops.max)])) 
+#ioMax<-axes.max(max(db.iops.avg[,ncol(db.iops.avg)])) 
 
-drawPlotArea(ioMax/scale,"IOPS",plotTitle)
+drawPlotArea(ioMax/scale,"IOPS",startdate,period=as.numeric(period),title=plotTitle)
 
 plotseries<-if(measure=="max") { plotseries<-db.iops.max} else { plotseries<-db.iops.avg }   # ifelse construct creates a list not a copy of the data.frame!
 
@@ -600,11 +780,37 @@ for (idx in c(1:(length(db.iops.avg)-2)) ) {
   polygon( c(plotseries$ct, rev(plotseries$ct)), c(plotseries[[idx+1]], rev(plotseries[[idx+2]])),col=graphcol[idx]+alpha05,border=graphcol[idx]+alpha05)
 }
 
+# maximum max: apply() row by row, within a time period (not sum of max as was previously)
+#lines(db.iops.perinst.max$ct, apply(db.iops.perinst.max[3:length(db.iops.perinst.max)],1,max), col=capacityCol.max, type="l", lty=1)
+
+# tx is sample by sample avg, max per instance 
+tx<-cbind(db.iops.avg[3:length(db.iops.avg)],db.iops.perinst.max[3:length(db.iops.perinst.max)])      # inst and max in one set for easy apply manipulation
+
+lines(db.cpu$ct,
+      apply(tx,1,function(x) { l<-length(x); hl<-l/2 ; al<-1:hl; ml<-(hl+1):l;   
+      m<-max(x[ml]) ;              # max inst value
+      w<-min(which(x[ml]==m)) ;    # which instance has this value, arbitarily choose 1 if >1 have same value
+      sum(x[al])+m-x[[w]];         # sum(avg) +   max(max)-   avg val for max(max) - note w=offset in 'short list'
+      } )
+      , col=capacityCol.max, type="l", lty=1)
+
+rm(tx)
+
+
+
+# individual maxima for each instance
+#for (idx in c(1:(length(db.iops.perinst.max)-2)) ) {
+#  lines(db.iops.perinst.max$ct, db.iops.perinst.max[[idx+2]], col=graphcol[idx]+alpha05, type="l", lty=1)
+#  }
+
+
 #lines(db.iops.max$ct, smooth(db.iops.max[[length(db.iops.max)]],200), col=capacityCol.max, type="l", lty=1)
-lines(db.iops.max$ct, db.iops.max[[length(db.iops.max)]], col=capacityCol.max, type="l", lty=1)
+#lines(db.iops.max$ct, db.iops.max[[length(db.iops.max)]], col=capacityCol.max, type="l", lty=1)
 
 #printServerCapacity(model=targetServer$model,resource="diskiops",servers=c(3,7), col=capacityCol)   # disk given in gb scale to mb for plot
-printServerCapacity(model=targetServer$model,resource="flashiops",servers=c(1,2,3,7), util=0.5,col=capacityCol)   # disk given in gb scale to mb for plot
+#printServerCapacity(model=targetServer$model,resource="flashiops",servers=c(1,2,3,7), util=0.30,col=capacityCol)   # disk given in gb scale to mb for plot
+#printServerCapacity(model="X3-2",resource="flashiops",servers=c(1), util=0.50,col=capacityCol)   # disk given in gb scale to mb for plot
+#printServerCapacity(model="X3-2",resource="diskiops",servers=c(3), util=1,col=capacityCol)   # disk given in gb scale to mb for plot
 
 #printServerCapacity(model=serverModel,resource="diskiops",servers=c(1),capacity=12500,util=1.0,scale=1,endtext = "This Years Demand - 12,500", autotext=FALSE)
 #printServerCapacity(model=serverModel,resource="diskiops",servers=c(1),capacity=35500,util=1.0,scale=1,endtext = "Next Years Demand - 35,500", autotext=FALSE)
@@ -612,7 +818,8 @@ printServerCapacity(model=targetServer$model,resource="flashiops",servers=c(1,2,
 #printServerCapacity(model="X5-2",resource="cores",servers=c(1,2,3),cur.capacity=144,util=1.0,scale=2,col=10+alpha05,endtext = " ", autotext = FALSE)
 #printServerCapacity(model="X5-2",resource="cores",servers=c(4),cur.capacity=144,util=1.0,scale=2,col=10,endtext = "(Additional servers)")
 
-legend('topright', c("sum of max 15sec samples",rev(legendlist)) , col=c("orange",rev(legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
+legend('topright', c("highest 15sec peak sample",rev(legendlist)) , col=c("orange",rev(legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
+#legend('topright', c("sum of max 15sec samples",rev(legendlist)) , col=c("orange",rev(legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
 #legend('topright', rev(legendlist) , col=rev(legendcol), cex=0.75, lty=c(3,1,3,1), lwd=c(1.5,3,1.5,3) )                               
 
 if (save.pngs) { dev.off() }
@@ -629,9 +836,17 @@ if (save.pngs) { dev.off() }
 #
 ### ======================================================================================
 
-db.mbs.max<-cumulator.df(startdate)
-db.cell.max<-cumulator.df(startdate)
-db.mbs.avg<-cumulator.df(startdate)
+db.mbs.max<-cumulator.df(startdate,period)
+db.cell.max<-cumulator.df(startdate,period)
+db.mbs.avg<-cumulator.df(startdate,period)
+
+db.mbs.r.max<-cumulator.df(startdate,period)
+db.mbs.r.avg<-cumulator.df(startdate,period)
+db.mbs.w.max<-cumulator.df(startdate,period)
+db.mbs.w.avg<-cumulator.df(startdate,period)
+
+db.mbs.perinst.max<-cumulator.df(startdate,period)
+
 
 initLegend()
 legendcol<-NULL
@@ -639,11 +854,22 @@ legendlist<-NULL
 
 for (db in dblist) {
   metrics<-get(paste("metrics.",db,sep=""))
-  instances<-instlist[instlist$dbname==db,"inst"]
+  
+  #
+  # TODO: 2018-07-24 see general disucssion udner CPU about unqiue instance numbers
+  #
+  # tempfix: unique(instlist)
+  
+  instances<-unique(instlist[instlist$dbname==db,"inst"])
   
 instno<-1
 for (instno in instances) {
   print(paste(db,"instance",instno,sep=" "))
+  
+  #
+  # TODO: 2018-07-24: check host_name variable set is not used, then remove
+  #
+  
   host_name<-instlist[instlist$dbname==db & instlist$instances==instno,"host_name"]
   dbinst<-paste(db,instno,sep="_")
   
@@ -653,6 +879,14 @@ for (instno in instances) {
   db.mbs.max<-addTotal(db.mbs.max, agg.metric("phyw_bytes_max"), 1/mb, paste(dbinst,"w",sep="_"), TRUE)
   db.mbs.avg<-addTotal(db.mbs.avg, agg.metric("phyw_bytes_avg"), 1/mb, paste(dbinst,"w",sep="_"), TRUE)
 
+  db.mbs.r.max<-addTotal(db.mbs.r.max, agg.metric("phyr_bytes_max"),  1/mb, paste(dbinst,"read",sep="-"), TRUE)
+  db.mbs.r.avg<-addTotal(db.mbs.r.avg, agg.metric("phyr_bytes_avg"),  1/mb, paste(dbinst,"read",sep="-"), TRUE)
+  db.mbs.w.max<-addTotal(db.mbs.w.max, agg.metric("phyw_bytes_max"),  redundancy/mb, paste(dbinst,"write",sep="-"), TRUE)
+  db.mbs.w.avg<-addTotal(db.mbs.w.avg, agg.metric("phyw_bytes_avg"),  redundancy/mb, paste(dbinst,"write",sep="-"), TRUE)
+  
+  db.mbs.perinst.max<-addTotal(db.mbs.perinst.max, agg.metric("phyr_bytes_max"),        1/mb, paste(dbinst,"read",sep="-"), FALSE)
+  db.mbs.perinst.max<-addTotal(db.mbs.perinst.max, agg.metric("phyw_bytes_max"),        1/mb, paste(dbinst,"write",sep="-"), FALSE)
+  
   graphcol<-c(graphcol,colidx,colidx)  # 2 lines added per row on db.ram  #colidx<-colidx%%numcolours+1 # change colour every instance
   
 } # instances loop
@@ -664,19 +898,22 @@ colidx<-colidx%%numcolours+1 # change colour every DB
 
 } # db loop
 
+graphcol<-graphcol[-1]
+
 ### ======================================================================================
 #   MB/s total cumulative (4 way plot #4)
 #   Plotting - 
 ### ======================================================================================
 
-filepreffix<-paste(testname,"mbs-profile-",sep="-")
+filepreffix<-paste(testname,opfmt,"mbs-profile-",sep="-")
 pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
-if (save.pngs) { png(file=pngfile,width=1200,height=900, res=100) }
+if (save.pngs) { png(file=pngfile,width=img$width,height=img$height, res=img$res) }
 
 measure<-"avg"
 plotTitle<-paste(testname, "MB/s Cumulative Profile - ",ifelse(measure=="max","sum of max 15s samples","1 hour averages"))
 scale=1   # easy scaling
 ioMax<-axes.max(max(db.mbs.max[,ncol(db.mbs.max)])) 
+ioMax<-15000 # manually set
 
 drawPlotArea(ioMax/scale,"MB/s",title=plotTitle)
 
@@ -686,18 +923,22 @@ for (idx in c(1:(length(db.mbs.avg)-2)) ) {
   polygon( c(plotseries$ct, rev(plotseries$ct)), c(plotseries[[idx+1]], rev(plotseries[[idx+2]])),col=graphcol[idx]+alpha05,border=graphcol[idx]+alpha05)
 }
 
+# maximum max: apply() row by row, within a time period (not sum of max as was previously)
+lines(db.mbs.perinst.max$ct, apply(db.mbs.perinst.max[3:length(db.mbs.perinst.max)],1,max), col=capacityCol.max, type="l", lty=1)
+
 #lines(db.mbs.max$ct, smooth(db.mbs.max[[length(db.mbs.max)]],50), col=capacityCol.max, type="l", lty=1)
-lines(db.mbs.max$ct, db.mbs.max[[length(db.mbs.max)]], col=capacityCol.max, type="l", lty=1)
+#lines(db.mbs.max$ct, db.mbs.max[[length(db.mbs.max)]], col=capacityCol.max, type="l", lty=1)
 
 #printServerCapacity(model=targetServer$model,resource="diskgbs",servers=c(3,7),scale=1024 ,col=80)   # disk given in gb scale to mb for plot
 #printServerCapacity(model=targetServer$model,resource="flashgbs",servers=c(1,2,3,7),scale=1024 ,col="slateblue1")   # disk given in gb scale to mb for plot
-printServerCapacity(model=targetServer$model,resource="Compute Server",servers=c(1,2,3,4),capacity=7000, col=capacityCol)   # disk given in gb scale to mb for plot
+#printServerCapacity(model=targetServer$model,resource="Compute Server",servers=c(1,2),capacity=7000, col=capacityCol)   # disk given in gb scale to mb for plot
 
 #printServerCapacity(model=serverModel,resource="diskiops",servers=c(1),capacity=12500,util=1.0,scale=2,endtext = "This Years Demand - 12,500", autotext=FALSE)
 #printServerCapacity(model=serverModel,resource="diskiops",servers=c(1),capacity=35500,util=1.0,scale=2,endtext = "Next Years Demand - 35,500", autotext=FALSE)
 #printServerCapacity(model=serverModel,resource="diskiops",servers=c(1),capacity=44250,util=1.0,scale=2,endtext = "Next Years Demand + 2G Tracing- 44,250 ", autotext=FALSE)
 
-legend('topright', c("Sum of 15sec Maximums",rev(legendlist)) , col=c("orange",rev(legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
+legend('topright', c("highest 15sec peak sample",rev(legendlist)) , col=c("orange",rev(legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
+#legend('topright', c("Sum of 15sec Maximums",rev(legendlist)) , col=c("orange",rev(legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
 
 if (save.pngs) { dev.off() }
 
@@ -706,9 +947,9 @@ if (save.pngs) { dev.off() }
 # REDO
 #
 
-db.iops.redo<-cumulator.df(startdate)
-db.mbs.redo<-cumulator.df(startdate)
-db.mbs.redo.max<-cumulator.df(startdate)
+db.iops.redo<-cumulator.df(startdate,period)
+db.mbs.redo<-cumulator.df(startdate,period)
+db.mbs.redo.max<-cumulator.df(startdate,period)
 
 initLegend()
 legendcol<-NULL
@@ -716,10 +957,21 @@ legendlist<-NULL
 
 for (db in dblist) {
   metrics<-get(paste("metrics.",db,sep=""))
-  instances<-instlist[instlist$dbname==db,"inst"]
+  
+  #
+  # TODO: 2018-07-24 see general disucssion udner CPU about unqiue instance numbers
+  #
+  # tempfix: unique(instlist)
+  
+  instances<-unique(instlist[instlist$dbname==db,"inst"])
 
   for (instno in instances) {
     print(paste(db,"instance",instno,sep=" "))
+
+    #
+    # TODO: 2018-07-24: check host_name variable set is not used, then remove
+    #
+    
     host_name<-instlist[instlist$dbname==db & instlist$instances==instno,"host_name"]
     dbinst<-paste(db,instno,sep="_")
     
@@ -737,13 +989,14 @@ for (db in dblist) {
   
 } # db loop
 
+graphcol<-graphcol[-1]
 ### ======================================================================================
 #   Plotting - 
 ### ======================================================================================
 
-filepreffix<-paste(testname,"redo-profile-",sep="-")
+filepreffix<-paste(testname,opfmt,"redo-profile-",sep="-")
 pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
-if (save.pngs) { png(file=pngfile,width=1200,height=900, res=100) }
+if (save.pngs) { png(file=pngfile,width=img$width,height=img$height, res=img$res) }
 
 measure<-"avg"
 plotTitle<-paste(testname, "REDO MB/s Cumulative Profile - ",ifelse(measure=="max","sum of max 15s samples","1 hour averages"))
@@ -760,7 +1013,7 @@ for (idx in c(1:(length(plotseries)-2)) ) {
 
 #lines(db.mbs.redo.max$ct, smooth(db.mbs.redo.max[[length(db.mbs.redo.max)]],50), col=capacityCol.max, type="l", lty=1)
 lines(db.mbs.redo.max$ct, db.mbs.redo.max[[length(db.mbs.redo.max)]], col=capacityCol.max, type="l", lty=1)
-printServerCapacity(model=targetServer$model,resource="Redo",servers=c(1,2,3,4),capacity=400, col=capacityCol,endtext = "Exadata Redo /db instance", autotext = FALSE)   # disk given in gb scale to mb for plot
+#printServerCapacity(model=targetServer$model,resource="Redo",servers=c(1,2,3,4),capacity=400, col=capacityCol,endtext = "Exadata Redo /db instance", autotext = FALSE)   # disk given in gb scale to mb for plot
 
 legend('topright', c("Sum of 15sec Maximums",rev(legendlist)) , col=c(capacityCol.max,rev(legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
 
@@ -770,8 +1023,8 @@ if (save.pngs) { dev.off() }
 # SQLNet
 #
 
-db.net.avg <-cumulator.df(startdate)
-db.net.max <-cumulator.df(startdate)
+db.net.avg <-cumulator.df(startdate,period)
+db.net.max <-cumulator.df(startdate,period)
 
 initLegend()
 legendcol<-NULL
@@ -779,10 +1032,20 @@ legendlist<-NULL
 
 for (db in dblist) {
   metrics<-get(paste("metrics.",db,sep=""))
-  instances<-instlist[instlist$dbname==db,"inst"]
+  #
+  # TODO: 2018-07-24 see general disucssion udner CPU about unqiue instance numbers
+  #
+  # tempfix: unique(instlist)
+  
+  instances<-unique(instlist[instlist$dbname==db,"inst"])
   
   for (instno in instances) {
     print(paste(db,"instance",instno,sep=" "))
+    
+    #
+    # TODO: 2018-07-24: check host_name variable set is not used, then remove
+    #
+    
     host_name<-instlist[instlist$dbname==db & instlist$instances==instno,"host_name"]
     dbinst<-paste(db,instno,sep="_")
     
@@ -799,13 +1062,15 @@ for (db in dblist) {
   
 } # db loop
 
-filepreffix<-paste(testname,"sqlnet-profile-",sep="-")
+graphcol<-graphcol[-1]
+
+filepreffix<-paste(testname,opfmt,"sqlnet-profile-",sep="-")
 pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
-if (save.pngs) { png(file=pngfile,width=1200,height=900, res=100) }
+if (save.pngs) { png(file=pngfile,width=img$width,height=img$height, res=img$res) }
 
 measure<-"avg"
 ioMax<-axes.max(max(db.net.max[,ncol(db.net.max)])) 
-
+#ioMax<-20
 plotTitle<-paste(testname,"SQLNet (Client) Cumulative Profile - ","1 hour averages")
 scale=0.1   # easy scaling, convert MB to Mb
 drawPlotArea(ioMax/scale,"Mb/s",title=plotTitle)
@@ -819,7 +1084,7 @@ for (idx in c(1:(length(plotseries)-2)) ) {
 
 #lines(db.net.max$ct, smooth(db.net.max[[length(db.net.max)]],50)*10, col=capacityCol.max, type="l", lty=1)
 lines(db.net.max$ct, db.net.max[[length(db.net.max)]]/scale, col=capacityCol.max, type="l", lty=1)
-printServerCapacity(model=targetServer$model,resource="Client Network",servers=c(1,2,3,4),util=0.8,capacity=1000, col=capacityCol,endtext = "1Gb/s Interface")   # disk given in gb scale to mb for plot
+#printServerCapacity(model=targetServer$model,resource="Client Network",servers=c(1,2,3,4),util=0.5,capacity=1000, col=capacityCol,endtext = "1Gb/s Interface")   # disk given in gb scale to mb for plot
 
 legend('topright', c("Sum of 15sec Maximums",rev(legendlist)) , col=c(capacityCol.max,rev(legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
 
@@ -830,9 +1095,9 @@ if (save.pngs) { dev.off() }
 # plot DB time ratio
 #
 
-filepreffix<-paste(testname,"dbtime-profile-",sep="-")
+filepreffix<-paste(testname,opfmt,"dbtime-profile-",sep="-")
 pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
-if (save.pngs) { png(file=pngfile,width=1200,height=900, res=100) }
+if (save.pngs) { png(file=pngfile,width=img$width,height=img$height, res=img$res) }
 
 lgd<-metric.plot("dbtime","avg",save.pngs = FALSE,p.legend=FALSE)
 legend('topright', rev(as.character(lgd$legendlist)), col=rev(as.character(lgd$legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
@@ -861,13 +1126,14 @@ agglist<-paste(wclass.prefix,"wait_time",sep="_")  #agglist<-c("concurrency_wait
 allwaits<-NULL
 
 # aggregate the waits for each of the databases into one large waits data frame
-
+db<-dblist[1]
 for (db in dblist) {
   waits<-get(paste("waits.",db,sep=""))
   waits<-filterTime(waits)
   allwaits<-rbind(allwaits,aggregate(waits[,agglist],by=list(ct=date.round.hr(waits$ct),dbname=waits$dbname,inst=waits$inst), FUN=sum, na.rm=TRUE))
 #aggwaits<-aggregate(waits[,agglist],by=list(ct=date.round.hr(waits$ct),dbname=waits$dbname,inst=waits$inst), FUN=sum, na.rm=TRUE)
 }
+
 
 createNamedPalette('oem',FALSE)
 
@@ -876,18 +1142,20 @@ legendlist<-NULL
 legendcol<-NULL
 
 
-filepreffix<-paste(testname,"wait-profile-",sep="-")
+filepreffix<-paste(testname,opfmt,"wait-profile-",sep="-")
 pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
-if (save.pngs) { png(file=pngfile,width=1200,height=900, res=100) }
+if (save.pngs) { png(file=pngfile,width=img$width,height=img$height, res=img$res) }
 
 plotTitle<-"Time Profile"
-drawPlotArea(cpuMax*5,"Time (s)",title=plotTitle,startdate,period)
-#drawPlotArea(cpuMax*1,"Time (s)",title=plotTitle,startdate,period)
-scale<-1000000*3600 # measures are in uS/hr, scale for secs/sec
+#drawPlotArea(cpuMax*3,"Time (s)",title=plotTitle,startdate,period)
+drawPlotArea(cpuMax*2,"Time (s)",title=plotTitle,startdate)
+scale<-1000000*3600 # measures are in uS/hr (hourly samples), scale for secs/sec
 
 class.by.db<-data.frame(ct=seq(startdate,enddate,by="hour"),prev=c(0),curr=c(0))
+class.by.db.save<-data.frame(ct=seq(startdate,enddate,by="hour"),prev=c(0),curr=c(0))
 
 agglist<-agglist[!agglist %in% c("system_io_wait_time","idle_wait_time","db_time_wait_time")]
+agglist<-agglist[!agglist %in% c("idle_wait_time","db_time_wait_time")]
 for (wclass in agglist) {  # list of waits, but not idle time c('user_io_wait_time','system_io_wait_time')
   #for (wclass in c("db_cpu_wait_time","user_io_wait_time")) {  # list of waits c('user_io_wait_time','system_io_wait_time')
 
@@ -898,19 +1166,21 @@ for (db in dblist) {
   
   for (inst in instlist[instlist$dbname==db,"inst"]) {
     
-    index<-class.by.db$ct %in% allwaits[allwaits$dbname==db & allwaits$inst==inst,"ct"]
+    index<-class.by.db$ct %in% allwaits[allwaits$dbname==db & allwaits$inst==inst,"ct"]  # where the waits for this db/inst are found
     print(paste("len idx",length(index==TRUE),"max time",max(allwaits[index,"ct"])))
     # save old current into previous & add the delta into the curr field
     class.by.db[index,'prev']<-class.by.db[index,'curr']
     class.by.db[index,'curr']<-class.by.db[index,'prev']+allwaits[allwaits$dbname==db & allwaits$inst==inst,wclass]
-    
+    # debug CPU waits
+    wsave.name<-tolower(paste(wclass,db,inst,sep="-"))
+    class.by.db.save[wsave.name]<-class.by.db['curr']
+    # NOTE: can use colours directly without having to create a palette and reference the palette
     colidx<-which(tolower(palette()) == waitclasses[sub("_wait_time","",wclass)==waitclasses$prefix,"col"])   # look up the colour
     #colidx<-waitclasses[sub("_wait_time","",wclass)==waitclasses$prefix,"col"]   # look up the colour
     
     polygon(c(class.by.db$ct, rev(class.by.db$ct)) , c(class.by.db$prev, rev(class.by.db$curr))/scale, col=colidx+alpha05,border=colidx+alpha05,lwd=0.2) #wclasses.col[idx-2], lwd=0.3) 
     
   }
-  
 }
   #colidx<-colidx+1   # reply on agg in colour order. set to aggregate number 
   #legendcol<-c(legendcol,colidx)
@@ -932,9 +1202,11 @@ if (save.pngs) { dev.off() }
 # Extras
 #
 
-filepreffix<-paste(testname,"phyrd_blks-profile-",sep="-")
+#createRampPalette(rampcols=c("cornflower blue","springgreen3","orange3","firebrick2"),ramplength=8,plotbar=FALSE)
+createRampPalette(rampcols=namedCols("capacity"),ramplength=8,plotbar=FALSE)
+filepreffix<-paste(testname,opfmt,"phyrd_blks-profile-",sep="-")
 pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
-if (save.pngs) { png(file=pngfile,width=1200,height=900, res=100) }
+if (save.pngs) { png(file=pngfile,width=img$width,height=img$height, res=img$res) }
 
 lgd<-metric.plot("phyrd_blks","avg",save.pngs = FALSE,p.legend=FALSE)
 legend('topright', rev(as.character(lgd$legendlist)), col=rev(as.character(lgd$legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
@@ -945,9 +1217,79 @@ if (save.pngs) { dev.off() }
 #
 #
 
-filepreffix<-paste(testname,"phyr_blks-profile-",sep="-")
+#createRampPalette(rampcols=c("cornflower blue","springgreen3","orange3","firebrick2"),ramplength=8,plotbar=FALSE)
+createRampPalette(rampcols=namedCols("capacity"),ramplength=8,plotbar=FALSE)
+filepreffix<-paste(testname,opfmt,"cell_io_bytes-profile-",sep="-")
 pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
-if (save.pngs) { png(file=pngfile,width=1200,height=900, res=100) }
+if (save.pngs) { png(file=pngfile,width=img$width,height=img$height, res=img$res) }
+
+lgd<-metric.plot("cell_io_bytes","avg",save.pngs = FALSE,p.legend=FALSE)
+legend('topright', rev(as.character(lgd$legendlist)), col=rev(as.character(lgd$legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
+
+if (save.pngs) { dev.off() }
+
+
+#
+#
+#
+createRampPalette(rampcols=namedCols("capacity"),ramplength=8,plotbar=FALSE)
+filepreffix<-paste(testname,opfmt,"ltss-profile-",sep="-")
+pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
+if (save.pngs) { png(file=pngfile,width=img$width,height=img$height, res=img$res) }
+
+lgd<-metric.plot("ltss","avg",save.pngs = FALSE,p.legend=FALSE)
+legend('topright', rev(as.character(lgd$legendlist)), col=rev(as.character(lgd$legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
+
+if (save.pngs) { dev.off() }
+
+#
+#
+#
+createRampPalette(rampcols=namedCols("capacity"),ramplength=8,plotbar=FALSE)
+filepreffix<-paste(testname,opfmt,"pxops-profile-",sep="-")
+pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
+if (save.pngs) { png(file=pngfile,width=img$width,height=img$height, res=img$res) }
+
+lgd<-metric.plot("pxops","avg",save.pngs = FALSE,p.legend=FALSE)
+legend('topright', rev(as.character(lgd$legendlist)), col=rev(as.character(lgd$legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
+
+if (save.pngs) { dev.off() }
+
+#
+#
+#
+createRampPalette(rampcols=namedCols("capacity"),ramplength=8,plotbar=FALSE)
+filepreffix<-paste(testname,opfmt,"aps-profile-",sep="-")
+pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
+if (save.pngs) { png(file=pngfile,width=img$width,height=img$height, res=img$res) }
+
+lgd<-metric.plot("aps","avg",save.pngs = FALSE,p.legend=FALSE)
+legend('topright', rev(as.character(lgd$legendlist)), col=rev(as.character(lgd$legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
+
+if (save.pngs) { dev.off() }
+
+#
+#
+#
+createRampPalette(rampcols=namedCols("capacity"),ramplength=8,plotbar=FALSE)
+filepreffix<-paste(testname,opfmt,"ass-profile-",sep="-")
+pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
+if (save.pngs) { png(file=pngfile,width=img$width,height=img$height, res=img$res) }
+
+lgd<-metric.plot("ass","avg",save.pngs = FALSE,p.legend=FALSE)
+legend('topright', rev(as.character(lgd$legendlist)), col=rev(as.character(lgd$legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
+
+if (save.pngs) { dev.off() }
+
+
+
+#
+#
+#
+
+filepreffix<-paste(testname,opfmt,"phyr_blks-profile-",sep="-")
+pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
+if (save.pngs) { png(file=pngfile,width=img$width,height=img$height, res=img$res) }
 
 lgd<-metric.plot("phyr_blks","avg",save.pngs = FALSE,p.legend=FALSE)
 legend('topright', rev(as.character(lgd$legendlist)), col=rev(as.character(lgd$legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
@@ -958,17 +1300,125 @@ if (save.pngs) { dev.off() }
 #
 #
 
+filepreffix<-paste(testname,opfmt,"phyr_bytes-profile-",sep="-")
+pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
+if (save.pngs) { png(file=pngfile,width=img$width,height=img$height, res=img$res) }
+
+lgd<-metric.plot("phyr_bytes","avg",save.pngs = FALSE,p.legend=FALSE)
+legend('topright', rev(as.character(lgd$legendlist)), col=rev(as.character(lgd$legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
+
+if (save.pngs) { dev.off() }
+
+#
+#
+#
+
+filepreffix<-paste(testname,opfmt,"ltss-profile-",sep="-")
+pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
+if (save.pngs) { png(file=pngfile,width=img$width,height=img$height, res=img$res) }
+
+lgd<-metric.plot("ltss","avg",save.pngs = FALSE,p.legend=FALSE)
+legend('topright', rev(as.character(lgd$legendlist)), col=rev(as.character(lgd$legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
+
+if (save.pngs) { dev.off() }
+
+#
+#
+#
+filepreffix<-paste(testname,opfmt,"pga-profile-",sep="-")
+pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
+if (save.pngs) { png(file=pngfile,width=img$width,height=img$height, res=img$res) }
+
+lgd<-metric.plot("pga_bytes","avg",save.pngs = FALSE,p.legend=FALSE)
+legend('topright', rev(as.character(lgd$legendlist)), col=rev(as.character(lgd$legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
+
+if (save.pngs) { dev.off() }
+
+#
+#
+#
+filepreffix<-paste(testname,opfmt,"exe-",sep="-")
+pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
+if (save.pngs) { png(file=pngfile,width=img$width,height=img$height, res=img$res) }
+
+lgd<-metric.plot("exe","avg",save.pngs = FALSE,p.legend=FALSE)
+legend('topright', rev(as.character(lgd$legendlist)), col=rev(as.character(lgd$legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
+
+if (save.pngs) { dev.off() }
+
+#
+#
+#
+
+#
+#
+#
+filepreffix<-paste(testname,opfmt,"sqlsrv-profile-",sep="-")
+pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
+if (save.pngs) { png(file=pngfile,width=img$width,height=img$height, res=img$res) }
+
+lgd<-metric.plot("sqlsrv","avg",save.pngs = FALSE,p.legend=FALSE)
+legend('topright', rev(as.character(lgd$legendlist)), col=rev(as.character(lgd$legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
+
+if (save.pngs) { dev.off() }
+
+#
+#
+#
 
 
 nf <- layout(matrix(c(1,2),2,1,byrow=TRUE), c(3,3), c(1,1), TRUE)
 layout.show(nf)
 
-
 axes.max(metrics.ORBIP$ass_max)
 createRampPalette(rampcols=c("cornflower blue","orange","springgreen3","orange3","firebrick2"),ramplength=7)
 createRampPalette(rampcols=c("cornflower blue","springgreen3","orange","firebrick2"),ramplength=8,plotbar=FALSE)
 
+numcolours<-length(dblist)+2
+createRampPalette(namedCols("capacity"),ramplength=numcolours)
+
+
 metric.plot("phyr_blks","avg", p.dblist=c("PRBRM","PRCRM"), save.pngs = FALSE)
+#,p.dblist=c("NLOLEP01","BP0")
+
+# list exclusoin technique
+dblist[!dblist %in% c("BTPRCAT","CUSDPP")]
+
+numcolours<-length(dblist)+2
+createRampPalette(namedCols("capacity"),ramplength=7)
+createRampPalette(namedCols("capacity"),ramplength=numcolours)
+createRampPalette(rev(coltheory(160,"analogous",w=40)),ramplength=22 )
+
+metric.plot("pga_bytes","avg", save.pngs = FALSE,p.img=img)
+metric.plot("pga_bytes","avg", save.pngs = FALSE,p.img=img,p.dblist=c("NLOLEP01"))
+metric.plot("pga_bytes","avg", save.pngs = FALSE,p.img=img,p.dblist=dblist[dblist!="NLOLEP01"])
+
+smalldb<-c("BTPRCAT","CUSDPP","DMORT1B","DQORT1B","DQPRD1B","ICTORT1B"
+           ,"ICTPRD1B","LNDCUCSC","LNDCVCTR","LNDCVSRM","LNDCVSSO","LNDCVVUM"
+           ,"OBDCVCTR","OBDCVSRM","OBDCVSSO","OBDCVVUM","POFDBP","PPIP"
+           ,"RCATL1","SISP","SMBDB","SSPDBP")
+
+
+metric.plot("cpu","avg", save.pngs = FALSE,p.img=img,p.dblist=dblist[!dblist %in% smalldb])
+metric.plot("cpu","avg", save.pngs = FALSE,p.img=img,p.dblist=dblist[ dblist %in% smalldb])
+
+metric.plot("io_mb","avg", save.pngs = TRUE,p.img=img,p.dblist=dblist[!dblist %in% smalldb])
+metric.plot("io_mb","avg", save.pngs = TRUE,p.img=img,p.dblist=dblist[ dblist %in% smalldb])
+
+metric.plot("cpu","avg", save.pngs = TRUE,p.img=img,p.dblist=c("NLOLEP01"))
+metric.plot("cpu","avg", save.pngs = TRUE,p.img=img,p.dblist=dblist[dblist!="NLOLEP01"])
+
+metric.plot("exe","avg", save.pngs = TRUE,p.img=img,p.dblist=c("NLOLEP01"))
+metric.plot("calls","avg", save.pngs = TRUE,p.img=img,p.dblist=c("NLOLEP01"))
+metric.plot("txn","avg", save.pngs = TRUE,p.img=img,p.dblist=c("NLOLEP01"))
+metric.plot("aas","avg", save.pngs = TRUE,p.img=img,p.dblist=c("NLOLEP01"))
+
+metric.plot("iops","avg", save.pngs = FALSE)
+metric.plot("ltss","avg", save.pngs = FALSE)
+metric.plot("phyr_iops","avg", save.pngs = FALSE)
+metric.plot("phyrd_blks","avg", save.pngs = FALSE)
+metric.plot("phyr_blks","avg", save.pngs = FALSE)
+metric.plot("phyw_iops","avg", save.pngs = FALSE)
 
 #metric.plot("blkc","avg", save.pngs = FALSE)
 #metric.plot("blkg","avg", save.pngs = FALSE)
@@ -981,21 +1431,35 @@ metric.plot("phyw_blks","avg", p.dblist=c("PRBRM","PRCRM"), save.pngs = FALSE)
 
 #metric.plot("phyw_iops","avg", p.dblist=c("PRBRM","PRCRM"), save.pngs = FALSE)
 
-
+metric.plot("cpu","avg", p.dblist=c("BICRP1"), save.pngs = FALSE, p.img=imageSize(ratio.name="root3"))
+metric.plot("cpu","avg", p.dblist=c("BIDWP1"), save.pngs = FALSE)
+metric.plot("cpu","avg", p.dblist=c("BIEDP1"), save.pngs = FALSE)
+metric.plot("cpu","avg", p.dblist=c("BIMTP1"), save.pngs = FALSE)
+metric.plot("cpu","avg", p.dblist=c("BIODP1"), save.pngs = FALSE)
+metric.plot("txn","max", p.dblist=c("BIODP1"), save.pngs = FALSE)
+metric.plot("cpu","avg", p.dblist=c("BIVGP1"), save.pngs = FALSE)
+metric.plot("cpu","avg", save.pngs = FALSE)
 
 metric.plot("iops","avg", p.dblist=c("PRBRM","PRCRM"), save.pngs = FALSE)
 metric.plot("ltss","avg", p.dblist=c("PRBRM","PRCRM"), save.pngs = FALSE)
 
+metric.plot("ltss","avg", save.pngs = FALSE)
+
+metric.plot("cell_io_mbs","avg", save.pngs = TRUE)
+
 
 metric.plot("ltss","avg",p.dblist=c("PRCRM"), save.pngs = TRUE)
 metric.plot("ltss","avg",p.dblist=c("PRBRM"), save.pngs = TRUE)
-metric.plot("ltss","max", save.pngs = TRUE)
+metric.plot("ltss","max", save.pngs = FALSE)
 metric.plot("iops","avg", save.pngs = FALSE)
 metric.plot("dbtime","avg",save.pngs = FALSE)
 metric.plot("time_ratio","avg",save.pngs = FALSE,p.stack=FALSE)
 metric.plot("wait_ratio","avg",save.pngs = FALSE,p.stack=FALSE)
 metric.plot("host_cpuutil","avg",save.pngs = FALSE,p.stack=FALSE)
 
+metric.plot("txn","avg",save.pngs = TRUE)
+metric.plot("exe","avg", p.dblist=c("BP0"),save.pngs = FALSE)
+metric.plot("aas","avg", p.dblist=c("NLOLEP01"),save.pngs = FALSE)
 metric.plot("dbtime","avg",p.dblist=c("PRBRM","PRCRM"),save.pngs = FALSE)
 metric.plot("io_mb","avg",p.dblist=c("PRBRM","PRCRM"),save.pngs = FALSE)
 metric.plot("iops","avg",save.pngs = FALSE)
@@ -1014,14 +1478,15 @@ metric.plot("bhr","avg",ymax=120,p.dblist=c("PRBRM","PRCRM"),p.stack=FALSE,save.
 metric.plot("blk_ms","avg",ymax=30,p.dblist=c("PRBRM","PROSM724"),save.pngs = FALSE,p.stack=FALSE)
 metric.plot("blk_ms","avg",ymax=100,p.dblist=c("PROSM724"),p.stack=FALSE)
 
-metric.plot("blk_ms","avg",ymax=100,p.stack=FALSE)
+metric.plot("blk_ms","avg",ymax=10,p.stack=FALSE)
 
 metric.plot("ltss","avg",save.pngs = TRUE)
-metric.plot("exe","avg",save.pngs = TRUE)
+metric.plot("exe","avg",save.pngs = FALSE)
 metric.plot("io_mb","avg",save.pngs = FALSE)
 
 metric.plot("ltss","avg",ymax=NULL,p.dblist=c("PRBRM"),p.stack=TRUE,save.pngs = FALSE)
 metric.plot("exe","avg",ymax=NULL,p.dblist=c("PRBRM"),p.stack=TRUE,save.pngs = FALSE)
+metric.plot("exe","avg",ymax=NULL,p.stack=TRUE,save.pngs = FALSE)
 
 metric.plot("ltss","avg",ymax=NULL,p.dblist=c("PROSM724"),p.stack=TRUE,save.pngs = TRUE)
 metric.plot("blk_ms","avg",ymax=100,p.dblist=c("PROSM724"),p.stack=FALSE,save.pngs = TRUE)
@@ -1032,8 +1497,13 @@ metric.plot("time_ratio","avg",ymax=120,p.dblist=c("PRCRM"),p.stack=FALSE,save.p
 metric.plot("wait_ratio","avg",ymax=120,p.dblist=c("PRCRM"),p.stack=FALSE,save.pngs = FALSE)
 metric.plot("dbtime","avg",ymax=NULL,p.dblist=c("PRCRM"),p.stack=TRUE,save.pngs = FALSE)
 
+metric.plot("time_ratio","avg",ymax=120,p.dblist=dblist,p.stack=FALSE,save.pngs = FALSE)
+
 metric.plot("txn","avg")
-metric.plot("cpu","avg")
+metric.plot("txn","avg")
+metric.plot("phyr_bytes","avg")
+metric.plot("phyw_bytes","avg")
+
 metric.plot("txn","avg")
 metric.plot("calls","avg")
 metric.plot("exe","avg")
@@ -1073,6 +1543,46 @@ metric.plot("logons","max")
 # DEVLOPMENT IDEAS
 #
 # **********************************************************************************************
+
+# =============================================================
+#  OS CPU breakdown - waits analysis, IO exhaustion, CPU spent on IO (proxy with sys)
+#
+
+
+createRampPalette(rampcols=c("cornflower blue","springgreen3","orange3","firebrick2"),ramplength=8)
+capacityCol.max<-rgb(255,165,0,125,maxColorValue = 255)   # orange 50% alpha
+#capacityCol="goldenrod4"
+capacityCol="steelblue4"
+
+img<-imageSize()                                         # Original (default)
+img<-imageSize(ratio.name="1x3",width=1200,res=100)    # Wide
+img<-imageSize(ratio.name="3x4",width=1200,res=140)    # PPT - higher res increases size of fonts
+img<-imageSize(ratio.name="root3",width=1200,res=100)  # Wider Ratio for reports (save vertical space) 
+#res<-100   #  default   (width=1200)
+#res<-140   # use for PPT images (readable on a page on) on width=1200
+
+opfmt<-img$name
+
+filepreffix<-paste(testname,serverModel,"host-cpu-breakdown-",sep="-")
+pngfile=paste(outputdir,filepreffix,"profile.png",sep="")
+if (save.pngs) { png(file=pngfile,width=2000,height=1500, res=100) }
+
+measure<-"avg"
+plotTitle<-paste(testname, "Host CPU breakdown")
+scale=1   # easy scaling
+
+hostMax<-120   #  calculate as a percentage
+drawPlotArea(hostMax/scale,paste("% CPU (",os$num_cpus[1]," threads)",sep=""),title=plotTitle)
+
+with(os,lines(ct,d.usr/(3600*num_cpus), col=3, type='l', lty=1))
+with(os,lines(ct,d.sys/(3600*num_cpus), col=8+alpha05, type='l', lty=1))
+with(os,lines(ct,d.busy/(3600*num_cpus), col=7+alpha05, type='l', lty=1))
+with(os,lines(ct,d.idle/(3600*num_cpus), col=1+alpha05, type='l', lty=1))
+#with(os,lines(ct,d.iowait/(3600*num_cpus), col=5, type='l', lty=1))
+
+legend('topright', c("usr","sys","busy","idle") , col=c(4,8+alpha05,7+alpha05,1+alpha05), cex=0.75, lty=c(1), lwd=c(2) )                               
+
+if (save.pngs) { dev.off() }
 
 # =============================================================
 #  IO breakdown graphs
@@ -1173,15 +1683,18 @@ for (db in dblist) {
 measure<-"avg"
 plotTitle<-paste(testname, " IOPS (",measure,") Read/Write Profile - wrt Flash",sep="")
 scale=1   # easy scaling
-drawPlotArea(90000/scale,"IOPS",plotTitle)
+
+ioMax<-axes.max(max(db.iops.max[,ncol(db.iops.max)])) 
+
+drawPlotArea(ioMax/scale,"IOPS",plotTitle)
 
 #for (idx in c(1:(length(db.iops.max)-2)) ) {
 #  lines(db.iops.max$ct, db.iops.max[[idx+2]], col=graphcol[idx]+alpha05, type="l", lty=3)
 #}
 
 plotseries<-if(measure=="max") { plotseries<-db.iops.max  } else { plotseries<-db.iops.avg }   # ifelse construct creates a list not a copy of the data.frame!
-for (idx in c(1:(length(plotseries)-2)) ) {
-  polygon( c(plotseries$ct, rev(plotseries$ct)), c(plotseries[[idx+1]], rev(plotseries[[idx+2]])),col=graphcol[idx]+alpha05,border=graphcol[idx]+alpha05)
+for (idx in c(3:(length(plotseries))) ) {
+  polygon( c(plotseries$ct, rev(plotseries$ct)), c(plotseries[[idx-1]], rev(plotseries[[idx]])),col=graphcol[idx-2]+alpha05,border=graphcol[idx]+alpha05)
 }
 
 printServerCapacity(model=targetServer$model,resource="flashiops",util=0.2,servers=c(1,3,7),col=capacityCol )
@@ -1195,16 +1708,40 @@ legend('topright', rev(legendlist[c(TRUE,FALSE)]) , col=rev(legendcol[c(TRUE,FAL
 measure<-"avg"
 plotTitle<-paste(testname, " MB/s (",measure,") Read/Write Profile ",sep="")
 scale=1   # easy scaling
-drawPlotArea(40000/scale,"MB/s",plotTitle)
+
+ioMax<-axes.max(max(db.iops.max[,ncol(db.iops.max)])) 
+
+ioMax<-axes.max(db.mbs.r.avg[,ncol(db.mbs.r.avg)]+db.mbs.w.avg[,ncol(db.mbs.w.avg)])
+
+
+drawPlotArea(ioMax/scale,"MB/s",plotTitle)
 
 #for (idx in c(1:(length(db.iops.max)-2)) ) {
 #  # lines(db.iops.max$ct, smooth(db.iops.max[[idx+2]],100), col=graphcol[idx], type="l", lty=3)
 #  lines(db.iops.max$ct, db.iops.max[[idx+2]], col=graphcol[idx]+alpha05, type="l", lty=3)
 #}
 
-plotseries<-if(measure=="max") { plotseries<-db.mbs.max  } else { plotseries<-db.mbs.avg }   # ifelse construct creates a list not a copy of the data.frame!
+
+#
+# writes then reads
+#
+
+
+if(measure=="max") { plotseries.r<-db.mbs.r.max  } else { plotseries.r<-db.mbs.r.avg }   # ifelse construct creates a list not a copy of the data.frame!
+if(measure=="max") { plotseries.w<-db.mbs.w.max  } else { plotseries.w<-db.mbs.w.avg }   # ifelse construct creates a list not a copy of the data.frame!
+
+polygon( c(plotseries.r$ct, rev(plotseries.r$ct)), c(plotseries.r$base, rev(plotseries.r[,ncol(plotseries.r)])),col=1+alpha05,border=1+alpha05)
+polygon(  c(plotseries.w$ct, rev(plotseries.w$ct))
+        , c(plotseries.r[,ncol(plotseries.r)], rev(plotseries.r[,ncol(plotseries.r)] + plotseries.w[,ncol(plotseries.w)]))
+        ,col=3+alpha05,border=3+alpha05)
+
+
+for (idx in c(1:(length(plotseries.r)-2)) ) {
+  polygon( c(plotseries$ct, rev(plotseries.r$ct)), c(plotseries.r[[idx+1]], rev(plotseries.r[[idx+2]])),col=1+alpha05,border=1+alpha05)
+}
+
 for (idx in c(1:(length(plotseries)-2)) ) {
-  polygon( c(plotseries$ct, rev(plotseries$ct)), c(plotseries[[idx+1]], rev(plotseries[[idx+2]])),col=graphcol[idx]+alpha05,border=graphcol[idx]+alpha05)
+  polygon( c(plotseries.w$ct, rev(plotseries.w$ct)), c(plotseries.w[[idx+1]], rev(plotseries.w[[idx+2]])),col=1+alpha05,border=1+alpha05)
 }
 
 printServerCapacity(model=targetServer$model,resource="server IO",capacity=6000,servers=c(2,3,4),col=capacityCol )
@@ -1239,11 +1776,17 @@ legend('topright', legendlist , col=legendcol, cex=0.65, lty=c(3,1,3,1), lwd=c(1
 # change the drawPlotArea call for different date ranges
 # dummy is used outside this
 # x=read, y=write
-ymax<-14000
-xmax<-80000
+ymax<-1000
+xmax<-20000
 #xmax<-ymax
 
 dummy<<-data.frame(x=c(0,xmax),y=c(0,ymax)) 
+
+createRampPalette(rampcols=c("cornflower blue","springgreen3","orange3","firebrick2"),ramplength=8)
+
+filepreffix<-paste(testname,opfmt,"io-rw-profile",sep="-")
+pngfile=paste(outputdir,filepreffix,".png",sep="")
+if (save.pngs) { png(file=pngfile,width=img$width,height=img$height, res=img$res) }
 
 plotTitle<-paste(testname, "Avg IO Size Profile (1 hour averages)")
 plot(dummy , col=1,type="n",ylim=c(0,ymax), xlim=c(0,xmax)
@@ -1252,34 +1795,44 @@ plot(dummy , col=1,type="n",ylim=c(0,ymax), xlim=c(0,xmax)
 # set up the date range for use in the axis
 grid( NA,NULL, col = "lightgray", lty = "dotted", lwd = par("lwd"))
 
-readcol<-3+alpha02
-writecol<-numcolours-2+alpha02
+readcol<-3+alpha05
+writecol<-7+alpha05
 
-readcol<-9+alpha02
-writecol<-3+alpha02
+#readcol<-9+alpha02
+#writecol<-3+alpha02
+
+# WATCH OUT, write idx offset is incremented by the number of instances
 
 idx<-4
 for (idx in c(1:((length(db.iops.max)-2)/2)) ) {
   # lines(db.iops.max$ct, smooth(db.iops.max[[idx+2]],100), col=graphcol[idx], type="l", lty=3)
-  lines(db.iops.avg[[idx+2]], db.mbps.avg[[idx+2]], col=readcol, type="p", lty=1, pch=1, cex=0.6)
-  lines(db.iops.avg[[idx+5]], db.mbps.avg[[idx+5]], col=writecol, type="p", lty=1, pch=1, cex=0.6)
+  lines(db.iops.avg[[idx+2]], db.mbs.avg[[idx+2]], col=readcol, type="p", lty=1, pch=1, cex=0.6)
+  lines(db.iops.avg[[idx+3]], db.mbs.avg[[idx+3]], col=writecol, type="p", lty=1, pch=1, cex=0.6)
   #  lines(db.iops.max[[idx+6]], db.iops.max[[idx+2]], col=idx+alpha02, type="p", lty=1, pch=2)
   #  lines(db.wait.ratio$ct, db.wait.ratio[[idx+2]], col=graphcol[idx]+alpha05, type="l", lty=3)
   #  lines(db.time$ct, db.time[[idx+2]], col=graphcol[idx]+alpha05, type="l", lty=3)
 }
+
 
 lines(c(0,xmax),c(0,xmax*8*1024/mb), col=idx, type="l", lty=2)
 lines(c(0,xmax),c(0,xmax*32*1024/mb), col=idx, type="l", lty=2)
 lines(c(0,xmax),c(0,xmax*512*1024/mb), col=idx, type="l", lty=2)
 lines(c(0,xmax),c(0,xmax*1024*1024/mb), col=idx, type="l", lty=2)
 
+txtrot<-function(iosize,scale=360/(2*pi)) { return ( atan( (xmax*iosize*1024/mb)/ymax)*scale  ) }
+#txtrot<-function(iosize) { return ( atan( (xmax*iosize*1024/mb)/xmax)*360/(2*pi)  ) }
+#txtpos<-function(iosize) { return ( list(x=0.8*xmax*cos(txtrot(iosize=iosize,1)),y=0.8*ymax*iosize*1024/mb)) }
+txtpos<-function(iosize) { return ( list(x=0.8*xmax*cos(txtrot(iosize=iosize,1)),y=0.8*ymax*sin(txtrot(iosize=iosize,1)))) }
+#txtrot<-function(iosize) { return ( atan( (1.5*ymax*iosize*1024/mb)/xmax)*360/(2*pi)  ) }
 
-text(30000, 1000*8/1024, "8k IOs", cex=0.7,adj=c(0,-0.5),col=idx, srt=5)
-text(30000, 2000*32/1024, "32k IOs", cex=0.7,adj=c(0,-0.5),col=idx, srt=10)
-text(10000, 10000*512/1024, "512k IOs", cex=0.7,adj=c(0,-0.5),col=idx, srt=69)
-text(8000, 8000*1024/1024, "1MB IOs", cex=0.7,adj=c(0,-0.5),col=idx, srt=79)
+text(txtpos(8), "8k IOs", cex=0.7,adj=c(0,-0.5),col=idx, srt=txtrot(8))
+text(txtpos(32), "32k IOs", cex=0.7,adj=c(0,-0.5),col=idx, srt=txtrot(32))
+text(txtpos(512), "512k IOs", cex=0.7,adj=c(0,-0.5),col=idx, srt=txtrot(512))
+text(txtpos(1024), "1MB IOs", cex=0.7,adj=c(0,-0.5),col=idx, srt=txtrot(1024))
 
 legend('topright', c("Read","Write") , col=c(readcol,writecol), cex=0.65, lty=c(0), lwd=c(1.5), pch=c(1) )                               
+
+if (save.pngs) {dev.off()}
 
 
 # =============================================================
@@ -1290,19 +1843,19 @@ legend('topright', c("Read","Write") , col=c(readcol,writecol), cex=0.65, lty=c(
 db.io.read.range<-1024^3/numcolours/100
 db.io.write.range<-1024^3/numcolours/100
 
-createRampPalette(rampcols=c("cornflower blue","springgreen3","orange3","firebrick2"),ramplength=10)
+createRampPalette(rampcols=c("cornflower blue","springgreen3","orange3","firebrick2"),ramplength=12,plotbar = FALSE)
 createRampPalette(rampcols=c("cornflower blue","springgreen3","orange3","firebrick2"),ramplength=24)
 createBrewerPalette("RdYlBu",18)
 createBrewerPalette("RdYlBu")
 
 save.pngs<-TRUE
-filepreffix<-paste(testname,"crm-read-size-profile-",sep="-")
+filepreffix<-paste(testname,"read-size-profile-",sep="-")
 pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
-if (save.pngs) { png(file=pngfile,width=1200,height=900, res=100) }
+if (save.pngs) { png(file=pngfile,width=1200,height=900, res=140) }
 
 plotTitle<-paste(testname, "CRM Read IOPS 1 hour Samples - Colour coded for Size")
 scale=1   # easy scaling
-drawPlotArea(120000/scale,"IOPS",title = plotTitle)
+drawPlotArea(12000/scale,"IOPS",title = plotTitle)
 # colour items by IO range size
 
 #colrng<-data.frame(col=c(10,9,8,5,4,3,2),r.start=c(0,8,32,128,256,512,1024),r.end=c(8,32,128,256,512,1024,10240),name=c("8k","32k","128k","256k","512k","1M",">1M"))
@@ -1312,9 +1865,9 @@ colrng.w<-data.frame(col=c(7:1),r.start=c(0,8,32,128,256,512,1024),r.end=c(8,32,
 
 idx<-3
 # write , 1,2,3,4, read = 5,6,7,8
-#for (idx in c(3:(length(db.iops.max)))) {
-for (idx in grep('PRCRM',colnames(db.iops.max)))  { # find all the columns matching a name
-    # lines(db.iops.max$ct, smooth(db.iops.max[[idx+2]],100), col=graphcol[idx], type="l", lty=3)
+for (idx in c(3:(length(db.iops.max)))) {
+#for (idx in grep('PRCRM',colnames(db.iops.max)))  { # find all the columns matching a name
+  # lines(db.iops.max$ct, smooth(db.iops.max[[idx+2]],100), col=graphcol[idx], type="l", lty=3)
 #  lines(db.iops.max$ct, db.iops.max[[idx+2]], col=graphcol[idx]+alpha05, type="l", lty=3)
 #  lines(db.iops.max$ct, db.iops.max[[idx+2]], col=100+alpha05, type="l", pch=1, lty=1)
 #  lines(db.iops.max$ct, db.iops.max[[2*idx+2]], col=1+alpha05, type="l", pch=1, lty=1)
@@ -1324,9 +1877,9 @@ for (idx in grep('PRCRM',colnames(db.iops.max)))  { # find all the columns match
       rw<-TRUE
       #colrng<-colrng.r
       
-      s.filter<-(db.iops.avg[[idx]] > 0 & db.mbps.avg[[idx]] > 0)   # miss out 0's
-      t.col<-vapply(db.mbps.avg[s.filter,idx]/db.iops.avg[s.filter,idx]*1024,function(x) { colrng$col[(colrng$r.start < x) & (colrng$r.end >=x)] }, FUN.VALUE = numeric(1))
-      lines(db.iops.avg$ct, db.iops.avg[[idx]], col=t.col, type="p", pch=1, lty=1, cex=0.8)
+      s.filter<-(db.iops.avg[[idx]] > 0 & db.mbs.avg[[idx]] > 0)   # miss out 0's
+      t.col<-vapply(db.mbs.avg[s.filter,idx]/db.iops.avg[s.filter,idx]*1024,function(x) { colrng$col[(colrng$r.start < x) & (colrng$r.end >=x)] }, FUN.VALUE = numeric(1))
+      lines(db.iops.avg$ct, db.iops.avg[[idx]], col=t.col+alpha02, type="p", pch=1, lty=1, cex=0.8)
       
     } else {      # write data
       rw<-FALSE
@@ -1351,6 +1904,35 @@ legend('topright', legend=colrng$name , col=colrng$col, cex=0.8, lty=c(0), lwd=c
 
 
 if (save.pngs) { dev.off() }
+
+
+### ======================================================================================
+#   IO ms Histogram
+#
+### ======================================================================================
+
+# TODO IOPS-ms
+# TODO MB-ms
+
+allIOms<-NULL
+
+# aggregate the waits for each of the databases into one large waits data frame
+db<-dblist[1]
+for (db in dblist) {
+  metrics<-get(paste("metrics.",db,sep=""))
+  metrics<-filterTime(metrics)
+  allIOms<-c(allIOms,metrics$blk_ms_avg)
+  #allwaits<-rbind(allwaits,aggregate(waits[,agglist],by=list(ct=date.round.hr(waits$ct),dbname=waits$dbname,inst=waits$inst), FUN=sum, na.rm=TRUE))
+  #aggwaits<-aggregate(waits[,agglist],by=list(ct=date.round.hr(waits$ct),dbname=waits$dbname,inst=waits$inst), FUN=sum, na.rm=TRUE)
+}
+
+hist(allIOms[allIOms<1],breaks=40,col=1)
+hist(allIOms[allIOms<2],breaks=40,col=1)
+hist(allIOms[allIOms<10],breaks=40,col=1)
+hist(allIOms[allIOms<20],breaks=40,col=1+alpha05,border="#FFFFFF",fg=1,col.axis=1,col.lab=6,col.main=6,main="IO mS < 20mS")
+hist(allIOms[allIOms<10],breaks=40,col=1+alpha05,border="#FFFFFF",fg=1,col.axis=1,col.lab=6,col.main=6,main="IO mS < 10mS")
+hist(allIOms[allIOms<1],breaks=40,col=1+alpha05,border="#FFFFFF",fg=1,col.axis=1,col.lab=6,col.main=6,main="IO mS < 1mS")
+hist(allIOms[allIOms<2],breaks=40,col=1+alpha05,border="#FFFFFF",fg=1,col.axis=1,col.lab=6,col.main=6,main="IO mS < 2mS")
 
 ### ======================================================================================
 #   CPU/DBTime
@@ -1403,8 +1985,9 @@ drawPlotArea(150/scale,"Time Ratio")
 idx<-1
 for (idx in c(1:(length(db.cpu.ratio)-2)) ) {
   # lines(db.iops.max$ct, smooth(db.iops.max[[idx+2]],100), col=graphcol[idx], type="l", lty=3)
-  lines(db.cpu.ratio$ct, smooth(db.cpu.ratio[[idx+2]],70), col=graphcol[idx]+alpha05, type="l", lty=1)
-#  lines(db.wait.ratio$ct, db.wait.ratio[[idx+2]], col=graphcol[idx]+alpha05, type="l", lty=3)
+#  lines(db.cpu.ratio$ct, smooth(db.cpu.ratio[[idx+2]],70), col=graphcol[idx]+alpha05, type="l", lty=1)
+  lines(db.cpu.ratio$ct, smooth(db.cpu.ratio[[idx+2]],70), col=1+alpha02, type="l", lty=1)
+  #  lines(db.wait.ratio$ct, db.wait.ratio[[idx+2]], col=graphcol[idx]+alpha05, type="l", lty=3)
 #  lines(db.time$ct, db.time[[idx+2]], col=graphcol[idx]+alpha05, type="l", lty=3)
 }
 
@@ -1561,3 +2144,6 @@ for (idx in c(1:(length(db.cpu.ratio)-2)) ) {
 
 printServerCapacity(model="DBTime 100% CPU",resource="dbtime",capacity=100, servers=c(1),col="#4309F6" )
 legend('topright', legendlist , col=legendcol, cex=0.65, lty=c(1,1,1,1), lwd=c(1.5,1.5,1.5,1.5) )                               
+
+
+hist(metrics.GORI1P$cell_io_mbs_avg, col=c(1)+alpha05, border=1, fg=6, col.lab=6, col.axis=6, col.main=6, bg=6)

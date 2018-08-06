@@ -39,7 +39,7 @@ filepreffix<-paste(testname,serverModel,"summary-",sep="-")
 pngfile=paste(outputdir,filepreffix,"totals.png",sep="")
 png(file=pngfile,width=2000,height=1500, res=100) 
 
-#nf <- layout(matrix(c(1),1,1,byrow=TRUE), c(1), c(1), TRUE)
+#nf <- layout(matrix(c(1),1,1,byrow=TRUE), c(2), c(1), TRUE)
 nf <- layout(matrix(c(1,2,3,4),2,2,byrow=TRUE), c(1.6,1.6), c(1,1), TRUE)
 #par(oma=c(5,4,4,2)) # default
 par(oma=c(1,1,1,1)) # default
@@ -62,7 +62,7 @@ createRampPalette(rampcols=c("cornflower blue","springgreen3","orange3","firebri
 # smoothing filter paramters
 sw<-200
 swbase<-400
-period<-14
+period<-28
 
 
 # =========================================================================================
@@ -85,12 +85,14 @@ period<-14
 # initialise values
 
 # do this for the maximum date range/ database - set up max range in the cumulators
+
+
 startdate<-range(date.ranges$earliest)[1]   # ealiest startdate
 enddate<-range(date.ranges$latest)[2]       # latest enddate
+
 startdate<-date.round(startdate)            # my date round function is hard coded to UTC, will shift reported time against BST
 enddate<-date.round(enddate)
 period<-as.numeric(ceiling(enddate-startdate))+1
-
 
 db.cpu<-cumulator.df(startdate,period)
 db.cpu.max<-cumulator.df(startdate,period)
@@ -217,8 +219,8 @@ for (db in dblist) {
 #       acccumulate values - use the per db accumulator as before and just plot here to start with
 #    4 plot values
 #
-save.pngs<-FALSE
-capacityCol.max<-"#EE9A0080"    # orange/50% alpha
+save.pngs<-TRUE
+capacityCol.max<-"#EE9A0040"    # orange/50% alpha
 capacityCol="goldenrod4"
 capacityCol<-"slateblue4"
 trendCol<-"firebrick2"
@@ -297,6 +299,9 @@ for (db in dblist) {
      polygon( c(db.cpu$ct, rev(db.cpu$ct)), c(db.cpu[[lastinst]]*!firstInst, rev(db.cpu[[dbinst]])),col=colidx+alpha05,border=colidx+alpha02)
      #lines(db.aas$ct, db.aas[[dbinst]], col=colidx+alpha05, type="l", lty=3)
      #lines(db.aps$ct, db.aps[[dbinst]], col=colidx+alpha05, type="l", lty=3)
+     
+     lines(db.cpu.max$ct,db.cpu.max[[dbinst]]-db.cpu.max[[lastinst]]*!firstInst, col=colidx+alpha05, type="l", lty=1)
+     
      legendcol<-c(legendcol,colidx)
      colidx<-colidx%%numcolours+1
      firstInst<-FALSE
@@ -309,9 +314,23 @@ for (db in dblist) {
   #lines(db.cpu$ct, db.cpu[[dbinst]]-smooth(db.cpu[[dbinst]],21)+mean(db.cpu[[dbinst]]), col=1+alpha05 , type="l", lty=1)
   #lines(db.cpu$ct, smooth(db.cpu[[dbinst]],50), col=4+alpha05 , type="l", lty=1)
   
-  lines(db.cpu.max$ct, db.cpu.max[[dbinst]], col=capacityCol.max, type="l", lty=1)
+  # TODO collect inst.max
+  
+  #tx<-cbind(db.cpu[3:length(db.cpu)],db.cpu.inst.max[3:length(db.cpu.cum)])      # inst and max in one set for easy apply manipulation
+  
+  #lines(db.cpu$ct,
+  #      apply(tx,1,function(x) { l<-length(x); hl<-l/2 ; al<-1:hl; ml<-(hl+1):l;   
+  #      m<-max(x[ml]) ;              # max inst value
+  #      w<-min(which(x[ml]==m)) ;    # which instance has this value, arbitarily choose 1 if >1 have same value
+  #      sum(x[al])+m-x[[w]];         # sum(avg) +   max(max)-   avg val for max(max) - note w=offset in 'short list'
+  #      } )
+  #      , col=capacityCol.max, type="l", lty=1)
+  
+  #rm(tx)
+  
+  #lines(db.cpu.max$ct, db.cpu.max[[dbinst]], col=capacityCol.max, type="l", lty=1)
 
-  printServerCapacity(model=targetServer$model,resource="threads",servers=c(1,2),util=0.7, col=capacityCol) 
+  #printServerCapacity(model=targetServer$model,resource="threads",servers=c(1,2),util=0.7, col=capacityCol) 
   legend('topright', rev(legendlist) , col=rev(legendcol), cex=0.6, lty=c(1), lwd=c(1.5) )                               
  
   #
@@ -355,7 +374,7 @@ for (db in dblist) {
   
   #regLine(filterTime(db.ram)$ct,filterTime(db.ram)[[dbinstPGA]], plty=1,colidx=trendCol)
   
-  printServerCapacity(model=targetServer$model,resource="ram",capacity=248,servers=c(1,2,3,4),util=0.7, col=capacityCol) 
+  #printServerCapacity(model=targetServer$model,resource="ram",capacity=248,servers=c(1,2,3,4),util=0.7, col=capacityCol) 
   legend('topright', rev(legendlist) , col=rev(legendcol), cex=0.6, lty=c(1), lwd=c(1.5) )                               
   
   
@@ -399,6 +418,7 @@ for (db in dblist) {
     polygon( c(plotseries$ct, rev(plotseries$ct)), c(plotseries[[dbinstRead]]              , rev(plotseries[[dbinstWrite]])) ,col=colidx+alpha05,border=colidx+alpha02)
     
     #  lines(db.aas$ct, db.aas[[dbinst]], col=colidx+alpha05, type="l", lty=3)
+    lines(db.iops.max$ct,db.iops.max[[dbinstWrite]]-db.iops.max[[lastinstWrite]]*!firstInst, col=colidx+alpha02, type="l", lty=1)
     
     legendcol<-c(legendcol,colidx)
     colidx<-colidx%%numcolours+1
@@ -409,8 +429,8 @@ for (db in dblist) {
 
     
   #lines(db.iops.max$ct, smooth(db.iops.max[[dbinstWrite]],200), col=capacityCol.max, type="l", lty=1)
-  lines(db.iops.max$ct, db.iops.max[[dbinstWrite]], col=capacityCol.max, type="l", lty=1)
-  printServerCapacity(model=targetServer$model,resource="flashiops",servers=c(1,3,7), util=0.4,col=capacityCol)   # disk given in gb scale to mb for plot
+  #lines(db.iops.max$ct, db.iops.max[[dbinstWrite]], col=capacityCol.max, type="l", lty=1)
+  #printServerCapacity(model=targetServer$model,resource="flashiops",servers=c(1,3,7), util=0.4,col=capacityCol)   # disk given in gb scale to mb for plot
   legend('topright', c("sum of max 15sec samples",rev(legendlist)) , col=c("orange",rev(legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
 
   #
@@ -450,6 +470,10 @@ for (db in dblist) {
     
     #  lines(db.aas$ct, db.aas[[dbinst]], col=colidx+alpha05, type="l", lty=3)
     
+    #lines(db.mbs.max$ct, db.mbs.max[[dbinstWrite]], col=capacityCol.max, type="l", lty=1)
+    
+    lines(db.mbs.max$ct,db.mbs.max[[dbinstWrite]]-db.mbs.max[[lastinstWrite]]*!firstInst, col=colidx+alpha02, type="l", lty=1)
+    
     legendcol<-c(legendcol,colidx)
     colidx<-colidx%%numcolours+1
     firstInst<-FALSE
@@ -458,8 +482,10 @@ for (db in dblist) {
   #regLine(filterTime(plotseries)$ct,filterTime(plotseries)[[dbinstWrite]], plty=1,colidx=trendCol)
   
   #lines(db.mbs.max$ct, smooth(db.mbs.max[[dbinstWrite]],200), col=capacityCol.max, type="l", lty=1)
-  lines(db.mbs.max$ct, db.mbs.max[[dbinstWrite]], col=capacityCol.max, type="l", lty=1)
-  printServerCapacity(model=targetServer$model,resource="Compute Server",servers=c(1,2),capacity=7000, col="slateblue4")   # disk given in gb scale to mb for plot
+  #lines(db.mbs.max$ct, db.mbs.max[[dbinstWrite]], col=capacityCol.max, type="l", lty=1)
+  
+  
+  #printServerCapacity(model=targetServer$model,resource="Compute Server",servers=c(1,2),capacity=7000, col="slateblue4")   # disk given in gb scale to mb for plot
   legend('topright', c("sum of max 15sec samples",rev(legendlist)) , col=c("orange",rev(legendcol)), cex=0.75, lty=c(1), lwd=c(2) )                               
   
   if (save.pngs) { dev.off() }
@@ -478,11 +504,13 @@ for (db in dblist) {
   plotTitle<-paste(testname,db,"REDO Cumulative Profile - ","1 hour averages")
   scale=1   # easy scaling
   
-  plotseries<-db.mbs.redo
+  plotseries<-db.mbs.redo.max
   maxCol<-which(colnames(plotseries)==paste(db,max(instances),sep="_"))    # max ram col for this database
-  
+
   scaleMax<-axes.max(rbind(plotseries[maxCol],400))       # axes max for this database or 1 server (400 MBs)
   scaleMax<-axes.max(rbind(plotseries[maxCol]))           # axes max for this database
+
+  plotseries<-db.mbs.redo
   
   drawPlotArea(scaleMax/scale,"MB/s",title=plotTitle,startdate,period)
   
@@ -503,17 +531,18 @@ for (db in dblist) {
     polygon( c(plotseries$ct, rev(plotseries$ct)), c(plotseries[[dbinst]]              , rev(plotseries[[dbinst]])) ,col=colidx+alpha05,border=colidx+alpha02)
     
     #  lines(db.aas$ct, db.aas[[dbinst]], col=colidx+alpha05, type="l", lty=3)
-    
+     
     legendcol<-c(legendcol,colidx)
     colidx<-colidx%%numcolours+1
     firstInst<-FALSE
   }
   
   #regLine(filterTime(plotseries)$ct,filterTime(plotseries)[[dbinst]], plty=1,colidx=trendCol)
+  lines(db.mbs.redo.max$ct,db.mbs.redo.max[[dbinst]]-db.mbs.redo.max[[lastinst]]*!firstInst, col=colidx+alpha05, type="l", lty=1)
   
   #lines(db.mbs.redo.max$ct, db.mbs.redo.max[[dbinst]], col=capacityCol.max, type="l", lty=1)
   
-  printServerCapacity(model=targetServer$model,resource="redo",servers=c(1,2),capacity=400, util<-0.5,col="slateblue4",endtext="/database")   # disk given in gb scale to mb for plot
+  #printServerCapacity(model=targetServer$model,resource="redo",servers=c(1,2),capacity=400, util<-0.5,col="slateblue4",endtext="/database")   # disk given in gb scale to mb for plot
   legend('topright', rev(legendlist) , col=rev(legendcol), cex=0.75, lty=c(1), lwd=c(2) )                               
   
   
@@ -555,8 +584,9 @@ for (db in dblist) {
   }
   #regLine(filterTime(plotseries)$ct,filterTime(plotseries)[[dbinst]], plty=1,colidx=trendCol)
   # 10^9 = 1Gb,  measurement in KBytes,    KB = Gb / 10*kb
+  lines(db.net.max$ct,db.net.max[[dbinst]]-db.net.max[[lastinst]]*!firstInst, col=colidx+alpha05, type="l", lty=1)
   
-  printServerCapacity(model=targetServer$model,resource="1g NIC",servers=c(1,2),capacity=10^9/(10*kb), util<-0.5, col="slateblue4")   # disk given in gb scale to mb for plot
+  #printServerCapacity(model=targetServer$model,resource="1g NIC",servers=c(1,2),capacity=10^9/(10*kb), util<-0.5, col="slateblue4")   # disk given in gb scale to mb for plot
   legend('topright', rev(legendlist) , col=rev(legendcol), cex=0.75, lty=c(1), lwd=c(2) )                               
   
   #
@@ -591,7 +621,7 @@ for (db in dblist) {
   
   #regLine(filterTime(plotseries)$ct,filterTime(plotseries)[[dbinst]], plty=1,colidx=trendCol)
   
-  printServerCapacity(model="",resource="",capacity=100, col="slateblue4",endtext="100% = pure CPU, < 100% = waiting",autotext = FALSE)   # disk given in gb scale to mb for plot
+  #printServerCapacity(model="",resource="",capacity=100, col="slateblue4",endtext="100% = pure CPU, < 100% = waiting",autotext = FALSE)   # disk given in gb scale to mb for plot
   legend('topright', rev(legendlist) , col=rev(legendcol), cex=0.75, lty=c(1), lwd=c(2) )                               
   
   
@@ -631,7 +661,7 @@ for (db in dblist) {
   legendcol<-NULL
   
   plotTitle<-"Time Profile"
-  drawPlotArea(cpuMax*4,"Time (s)",title=plotTitle,startdate,period)
+  drawPlotArea(cpuMax*1,"Time (s)",title=plotTitle,startdate,period)
   #drawPlotArea(cpuMax*1,"Time (s)",title=plotTitle,startdate,period)
   scale<-1000000*3600
   class.by.db<-data.frame(ct=seq(startdate,enddate,by="hour"),prev=c(0),curr=c(0))

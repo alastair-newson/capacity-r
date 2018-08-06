@@ -14,8 +14,8 @@
 </a:clrScheme><a:fontScheme name="Office">
   
   
-createRampPalette(c("#1F497D","#EEECE1","#4F81BD","#C0504D","#9BBB59","#8064A2","#4BACC6","#F79646","#0000FF","#800080")
-                   ,ramplength=10)
+createRampPalette(c("#000000","#FFFFFF","#1F497D","#EEECE1","#4F81BD","#C0504D","#9BBB59","#8064A2","#4BACC6","#F79646","#0000FF","#800080")
+                   ,ramplength=12)
 
 createRampPalette(c("#5F5F5F","#FFFFFF","#7F7F7F","#DCE3E4"
                     ,"#F80000","#8A133B","#FF7700","#46575E"

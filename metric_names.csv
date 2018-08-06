@@ -8,7 +8,7 @@ Executions,exe,SQL Executes /sec,1
 metric_names,hparse,SQL Parses /sec,1
 Total Parses,tot_parse,SQL Parses /sec,1
 Soft Parse Ratio,sparse_ratio,Ratio ,1
-SQL Service Response Time,sqldev,Sec /SQL call,100
+SQL Service Response Time,sqlsrv,Sec /SQL call,100
 User Calls,calls,SQL Calls /sec ,1
 User Commits,txn,Commits /sec,1
 User CPU Usage,cpu,Secs /sec,100
@@ -40,10 +40,11 @@ Total Write IOPS,phyw_iops,Requests /sec,1
 Redo Generated,redo_bytes,MB /Sec,1048576
 Redo Writes,redo_iops,Writes /sec,1
 Cell Physical IO Interconnect Bytes,cell_io_bytes,GB /Sec,1073741824
+Cell Physical IO Interconnect MB/s,cell_io_mbs,MB/Sec,1
 Total PGA Allocated,pga_bytes,MB,1048576
 Memory Sorts Ratio,sort_ratio,% MemSort/(MemSort + DiskSort),1
 Disk Sorts,sort_disk,Sorts /sec,1
 Client SQLNet Traffic Volume,sqlnet,MB /Sec,1048576
-PX operations not downgradeds,pxops,PX Operations /sec,1
+PX operations not downgraded,pxops,PX Operations /sec,1
 PQ Slave Sessions,pqslaves,Sessions,1
 PQ QC Sessions,pqqc,Sessions ,1
